@@ -173,6 +173,29 @@ class IARom:
         return out, None
 
 
+# ---------------------------------------------------------------- convencao
+#
+# LIDA DO CHAMADOR, nao adivinhada. O call site esta em 0x090C6F8C..0x090C6FC8
+# e e a unica referencia a sBattleAIScriptTable (0x091491E0) na ROM inteira:
+#
+#   ldrb  r0, [r1, #1]        ; aiStruct->movesetIndex
+#   ldrh  r2, [r1, #2]        ; aiStruct->moveConsidered   -> ARG 3 = golpe
+#   adds  r0, r1, r0
+#   ldrsb r3, [r0, #4]        ; aiStruct->score[indice]    -> ARG 4 = nota (COM SINAL)
+#   ldrb  r0, [0x02023D6B]    ;                            -> ARG 1
+#   str   r6, [sp]            ;                            -> ARG 5 (pilha)
+#   bl    __call_via_r5       ; o script, vindo da tabela
+#   ldr   r3, [r4]            ; gBattleResources
+#   ldr   r3, [r3, #0x14]     ; -> struct da IA
+#   ldrb  r2, [r3, #1]        ; movesetIndex
+#   strb  r0, [r3, #4]        ; score[indice] = r0  <- O RETORNO E A NOTA
+#
+# Tres coisas ficaram provadas por aqui:
+#   - a ordem (banco, banco, golpe, nota) estava certa
+#   - o retorno em r0 E a nota nova
+#   - 0x02023D6B e o ATACANTE, nao o alvo (e o primeiro argumento)
+#   - 0x090C9046 e um veneer `bx r5`, nao outra entrada da funcao
+#
 # ---------------------------------------------------------------- estado
 #
 # ONDE ISTO ESTA (10/12/2026)
@@ -182,20 +205,27 @@ class IARom:
 # o golpe — ou seja, estao de fato avaliando, nao saindo na porta. Isso era a
 # parte dificil e esta feita.
 #
-# NAO FUNCIONA AINDA: todos devolvem a nota intacta (100). O `Negatives` grava
-# 0 nos campos +4 e +5 do rascunho, que sao o resultado do calculo de
-# efetividade de tipo. Para Thunderbolt contra Swampert, 0 esta certo (Ground e
-# imune a Electric). Mas ele grava 0 para BLIZZARD tambem, que nao e imune.
+# NAO FUNCIONA AINDA: todos devolvem a nota intacta (100), e o oraculo
+# (rom/ia_oraculo.py) acusa 0/8 contra as notas capturadas do jogo.
 #
-# A CAUSA PROVAVEL, e a licao: o `Cenario.resolver` aloca um bloco ZERADO para
-# todo ponteiro nulo que aparece. Isso resolve o grafo sozinho, mas quando o
-# ponteiro deveria apontar para uma TABELA DA ROM — a de efetividade de tipo,
-# por exemplo — o bloco zerado faz todo lookup devolver 0. O codigo roda, nao
-# acusa nada, e produz "imune a tudo".
+# DESCARTADO POR MEDICAO, nao por suposicao:
+#   - endereco dos scripts: lidos da propria tabela, conferem
+#   - ordem dos argumentos: lida do chamador, confere
+#   - r0 como retorno: o chamador grava r0 em score[indice], confere
+#   - tabela de golpes: poder e tipo batem com o dado, entao o switch recebe
+#     efeito valido (6 para Thunderbolt, 53 para Nasty Plot)
+#   - 0x090757D0 nao e calculo de tipo, e leitura de HABILIDADE (+0x20)
+#   - atacante em 0x02023D6B: testado 0 e 1, nao muda
+#   - rastreio de TODA escrita de memoria durante a chamada: nenhuma escrita de
+#     1 byte com o valor 102 que a ROM registrou
 #
-# Alocar as cegas cala o erro e entrega dado errado, que e pior do que falhar.
-# O proximo passo e identificar qual dos ponteiros resolvidos deveria apontar
-# para dado real da ROM, e aponta-lo para la em vez de para um bloco vazio.
+# O que sobra: estado GLOBAL que os scripts leem e o Cenario ainda nao monta —
+# clima, gBattleTypeFlags, gCurrentMove, historico de golpes. O rastreio de
+# procedencia resolve ponteiro nulo, mas um global que existe e esta ZERADO nao
+# gera erro nenhum: a funcao le 0 e segue por um caminho que nao pontua.
+#
+# E a licao que vale para o resto: alocar bloco zerado as cegas CALA o erro e
+# entrega dado errado, que e pior do que falhar.
 #
 # COMO VALIDAR quando passar: as 6413 decisoes capturadas no mGBA guardam as
 # notas reais da ROM. Reproduzi-las aqui prova a execucao; o port em JS acerta
