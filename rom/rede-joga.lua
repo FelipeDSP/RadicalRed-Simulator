@@ -179,8 +179,87 @@ local function lerResposta()
 end
 
 -- ---------------- laço ----------------
+-- ---------------- apertar os botões ----------------
+--
+-- COMO O CURSOR É LEVADO A UMA POSIÇÃO CONHECIDA, sem saber o endereço dele.
+--
+-- Nos menus de batalha da gen 3 o cursor NÃO dá a volta: ESQUERDA/DIREITA
+-- andam 1 com limite, CIMA/BAIXO andam 2 com limite. Então apertar ESQUERDA e
+-- CIMA algumas vezes encosta o cursor no canto superior esquerdo, que é a
+-- posição 0, seja qual for o estado anterior. Daí navego o número exato de
+-- casas. Isso evita localizar gActionSelectionCursor e gMoveSelectionCursor, e
+-- é a diferença entre "funciona" e "funciona às vezes".
+--
+-- O menu de ação é 2x2:  LUTAR(0)  MOCHILA(1)
+--                        POKEMON(2) FUGIR(3)
+-- A grade de golpes é 2x2 na mesma ordem dos 4 golpes.
+
+local K = C.GBA_KEY
+local fila = {}            -- lista de teclas a apertar, em ordem
+local faseTecla = 0
+local autoLigado = false
+
+local function enfileirar(...)
+  for _, t in ipairs({ ... }) do fila[#fila + 1] = t end
+end
+
+-- leva o cursor ao canto (posição 0) e depois anda até `i` numa grade 2x2
+local function irPara(i)
+  enfileirar(K.LEFT, K.UP, K.LEFT, K.UP)
+  if i % 2 == 1 then enfileirar(K.RIGHT) end
+  if i >= 2 then enfileirar(K.DOWN) end
+end
+
+local function planejar(acao)
+  fila = {}
+  if acao <= 3 then
+    irPara(0); enfileirar(K.A)          -- menu de ação -> LUTAR
+    irPara(acao); enfileirar(K.A)       -- grade de golpes -> o golpe escolhido
+  elseif acao <= 9 then
+    irPara(2); enfileirar(K.A)          -- menu de ação -> POKEMON
+    -- lista do time: CIMA encosta no primeiro, depois desce o necessário
+    enfileirar(K.UP, K.UP, K.UP, K.UP, K.UP)
+    for _ = 1, acao - 4 do enfileirar(K.DOWN) end
+    enfileirar(K.A)                     -- abre o submenu do Pokémon
+    enfileirar(K.A)                     -- "TROCAR" é a primeira opção
+  else
+    -- Poção: a mochila tem página, cursor e quantidade variável, e errar ali
+    -- gasta item de verdade. Fica manual até eu conseguir ler o cursor.
+    console:log("[rede] a rede quer usar POÇÃO — use você, eu não mexo na mochila")
+    return false
+  end
+  return true
+end
+
+-- Ciclo de 8 frames por tecla: 3 apertada, 5 solta. O jogo precisa da BORDA de
+-- subida; segurar o botão não conta como dois apertos. Mesmo ritmo do
+-- auto-ia.lua, que já coletou milhares de decisões reais sem travar.
+local function tocarFila()
+  if #fila == 0 then return false end
+  local fase = faseTecla % 8
+  if fase == 0 then
+    emu:setKeys(1 << fila[1])
+  elseif fase == 3 then
+    emu:setKeys(0)
+  elseif fase == 7 then
+    table.remove(fila, 1)
+  end
+  faseTecla = faseTecla + 1
+  return true
+end
+
+function rede_auto(lig)
+  autoLigado = (lig ~= false)
+  console:log("[rede] automático " .. (autoLigado and "LIGADO — não toque no controle"
+                                                   or "desligado"))
+end
+
+
 local function aoFrame()
   frame = frame + 1
+  -- enquanto há tecla na fila, o script está no meio de uma jogada: não lê
+  -- estado nem pede conselho, senão pediria com a tela a meio caminho
+  if tocarFila() then return end
   local bt = emu:read32(BTYPE)
 
   if bt == 0 then
@@ -226,7 +305,17 @@ local function aoFrame()
     if acao then
       aguardando = false
       ultimaAcao = acao
-      console:log(string.format("[rede] >>> %s  (ação %d)", nome or "?", acao))
+      console:log(string.format("[rede] >>> %s  (ação %d)%s", nome or "?", acao,
+        autoLigado and "" or "   [apertando você; rede_auto(true) para automático]"))
+      if autoLigado then
+        if planejar(acao) then
+          -- zera a quietude: a tela vai mudar, e pedir de novo antes disso
+          -- devolveria a mesma decisão sobre um estado que já não existe
+          parado = 0
+          assinaturaAnt = ""
+          faseTecla = 0
+        end
+      end
     end
   end
 end
