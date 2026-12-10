@@ -237,7 +237,15 @@ function aplicarTime(buf, plano, core, B) {
     dv.setUint32(o + OFF_PID, pidComNatureza(dv.getUint32(o + OFF_PID, true), nat), true);
     escreverApelido(buf, o + OFF_APELIDO, esp.k || esp.n);
     dv.setUint16(o + OFF_SP, cfg.sp, true);
-    dv.setUint32(o + OFF_EXP, exp, true);
+    /* Preserva a experiência quando espécie e nível não mudam. Reescrever com o
+       limiar exato do nível jogaria fora o progresso dentro do nível — medido:
+       o Tentacruel dele tem 58.330 e o limiar do 36 é 58.320, então uma troca
+       de golpes custaria 10 pontos de exp sem motivo. */
+    const expAtual = dv.getUint32(o + OFF_EXP, true);
+    const mesmo = spAntes === cfg.sp && lvAntes === cfg.lv;
+    const dentro = mesmo && expAtual >= exp
+      && expAtual < (expDeNivel(cfg.sp, Math.min(100, cfg.lv + 1)) || Infinity);
+    dv.setUint32(o + OFF_EXP, dentro ? expAtual : exp, true);
     buf[o + OFF_NIVEL] = cfg.lv;
 
     let ivRaw = 0;

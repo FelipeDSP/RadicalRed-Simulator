@@ -156,6 +156,12 @@
   }
   .rep:hover { background: #1c2430; }
   .rep.tocando { background: #58a6ff22; }
+  .rep.coroa {
+    background: linear-gradient(90deg, #d2992218, transparent);
+    border-bottom: 1px solid var(--borda);
+  }
+  .rep.coroa .res { color: var(--aviso); }
+  .rep .perdas { color: var(--fraco); font-size: 11px; }
   .rep .res { font-weight: 700; width: 15px; text-align: center; }
   .rep .v { color: var(--meu); } .rep .d { color: var(--inimigo); }
   .rep .det { color: var(--fraco); margin-left: auto; font-variant-numeric: tabular-nums; }
@@ -213,11 +219,11 @@
       <div id="log"><div class="vazio-msg">aguardando a primeira jogada…</div></div>
     </div>
     <div class="caixa">
-      <h2>Últimas batalhas desta rede
-        <label style="float:right;font-weight:400;text-transform:none;letter-spacing:0">
-          <input type="checkbox" id="soVit"> só vitórias</label>
+      <h2>Vitórias
+        <span id="contVit" style="float:right;font-weight:400;text-transform:none;letter-spacing:0;color:var(--fraco)"></span>
       </h2>
-      <div id="replays"><div class="vazio-msg">a primeira batalha termina daqui a pouco…</div></div>
+      <div id="melhorRep"></div>
+      <div id="replays"><div class="vazio-msg">nenhuma vitória ainda.</div></div>
     </div>
     <div class="caixa">
       <h2>População — dificuldade cheia</h2>
@@ -330,26 +336,50 @@ function placa(el, m) {
   el.append(l1, b, n);
 }
 
+/* Banco: CONSTRÓI uma vez, depois só atualiza.
+ *
+ * A primeira versão fazia `innerHTML = ""` e recriava os 12 <img> a cada quadro.
+ * A 25 quadros por segundo são 300 imagens animadas novas por segundo, e o
+ * Chrome trava decodificando — a aba ficava sem responder. Agora os nós são
+ * reaproveitados enquanto o time for o mesmo, e só largura de barra e classe
+ * mudam. */
+const bancoCache = new Map();
+
 function banco(el, time, lado) {
-  el.innerHTML = "";
-  for (const m of time) {
-    const d = document.createElement("div");
-    d.className = "vaga" + (m.ativo ? " ativo" : "") + (m.hp <= 0 ? " ko" : "");
-    d.append(miniatura(m.nome));
-    const t = document.createElement("div");
-    t.textContent = m.nome.length > 11 ? m.nome.slice(0, 10) + "…" : m.nome;
-    t.title = m.nome + " nv" + m.nivel +
-      (m.golpes && m.golpes.length ? " — " + m.golpes.map((g) => g.n).join(", ") : "");
-    const mini = document.createElement("div");
-    mini.className = "mini";
-    const mi = document.createElement("i");
-    mi.style.width = (100 * m.pct).toFixed(1) + "%";
-    mi.style.background = lado === "meu" ? cor(m.pct) : "var(--inimigo)";
-    mini.append(mi);
-    d.append(t, mini);
-    el.append(d);
+  const assinatura = time.map((m) => m.nome).join("|");
+  let nos = bancoCache.get(el);
+  if (!nos || nos.assinatura !== assinatura) {
+    el.innerHTML = "";
+    nos = { assinatura, itens: [] };
+    for (const m of time) {
+      const d = document.createElement("div");
+      d.className = "vaga";
+      d.append(miniatura(m.nome));
+      const t = document.createElement("div");
+      t.textContent = m.nome.length > 11 ? m.nome.slice(0, 10) + "…" : m.nome;
+      const mini = document.createElement("div");
+      mini.className = "mini";
+      const mi = document.createElement("i");
+      mini.append(mi);
+      d.append(t, mini);
+      el.append(d);
+      nos.itens.push({ d, t, mi });
+    }
+    bancoCache.set(el, nos);
+  }
+  for (let i = 0; i < time.length && i < nos.itens.length; i++) {
+    const m = time[i], it = nos.itens[i];
+    const cls = "vaga" + (m.ativo ? " ativo" : "") + (m.hp <= 0 ? " ko" : "");
+    if (it.d.className !== cls) it.d.className = cls;
+    const w = (100 * m.pct).toFixed(1) + "%";
+    if (it.mi.style.width !== w) it.mi.style.width = w;
+    const c = lado === "meu" ? cor(m.pct) : "var(--inimigo)";
+    if (it.mi.style.background !== c) it.mi.style.background = c;
+    it.t.title = m.nome + " nv" + m.nivel
+      + (m.golpes && m.golpes.length ? " — " + m.golpes.map((g) => g.n).join(", ") : "");
   }
 }
+
 
 function ativo(time) { return time.find((m) => m.ativo) || time.find((m) => m.hp > 0) || time[0]; }
 
@@ -386,33 +416,62 @@ let nLog = 0;
  * recompensa, inclusive quando esse caminho é um furo do motor. Os quatro
  * exploits que já apareceram no treino saíram de ASSISTIR, nenhum de ler código.
  * Uma taxa de vitória alta sem replay lido é uma hipótese, não um resultado. */
-const HIST_MAX = 12;
+const HIST_MAX = 10;
 let epAtual = [];
-const historico = [];
+const vitorias = [];          /* só VITÓRIAS, as 10 mais recentes */
+let melhorVit = null;         /* a melhor de todas, que não sai por tempo */
+let nBat = 0, nVit = 0;
+/* Teto de DESENHO, não de dado.
+ *
+ * Sem freio o treino passa de 2.600 jogadas/s, e o ambiente observado manda ~40
+ * quadros por segundo. Redesenhar o campo 40x/s travava a aba — a primeira
+ * versão disto deixou a página sem responder. Os quadros continuam todos sendo
+ * guardados (o replay precisa deles inteiros); o que se limita é quantas vezes
+ * por segundo a tela é repintada. */
+const MS_PINTA = 40;
+let ultimaPinta = 0;
+const MAX_QUADROS = 600;      /* trava de memória, caso um episódio não feche */
 let repEp = null, repI = 0, repTimer = null, repPausado = false;
 
 function emReplay() { return repEp !== null; }
 
+/* Critério de MELHOR: perde menos Pokémon até o fim. Empate em perdas desempata
+ * por turnos — entre duas vitórias que custaram o mesmo, a mais rápida é a que
+ * tem menos espaço para dar errado. A melhor não expira; só é substituída por
+ * uma estritamente melhor. */
+function melhorQue(a, b) {
+  if (!b) return true;
+  if (a.perdidos !== b.perdidos) return a.perdidos < b.perdidos;
+  return a.turnos < b.turnos;
+}
+
+function linhaRep(e, coroa) {
+  const d = document.createElement("div");
+  d.className = "rep" + (e === repEp ? " tocando" : "") + (coroa ? " coroa" : "");
+  const p = e.perdidos;
+  d.innerHTML = `<span class="res">${coroa ? "★" : "✓"}</span>`
+    + `<span>${coroa ? "melhor · " : ""}rede #${e.rede}</span>`
+    + `<span class="det">${p === 0 ? "sem perdas" : p + (p === 1 ? " caído" : " caídos")}`
+    + ` · ${e.turnos} turnos</span>`;
+  d.onclick = () => tocar(e);
+  return d;
+}
+
 function listarReplays() {
+  $("contVit").textContent = `${nVit} de ${nBat} batalhas`;
+  const topo = $("melhorRep");
+  topo.innerHTML = "";
+  if (melhorVit) topo.append(linhaRep(melhorVit, true));
+
   const alvo = $("replays");
-  const so = $("soVit").checked;
-  const lista = historico.filter((e) => !so || e.res === "vitoria");
-  if (!lista.length) {
-    alvo.innerHTML = `<div class="vazio-msg">${so ? "nenhuma vitória ainda." : "a primeira batalha termina daqui a pouco…"}</div>`;
+  if (!vitorias.length) {
+    alvo.innerHTML = `<div class="vazio-msg">${nBat ? "nenhuma vitória ainda — ela aparece aqui assim que a rede ganhar uma." : "aguardando a primeira batalha…"}</div>`;
     return;
   }
   alvo.innerHTML = "";
-  for (const e of lista) {
-    const d = document.createElement("div");
-    d.className = "rep" + (e === repEp ? " tocando" : "");
-    const v = e.res === "vitoria";
-    d.innerHTML = `<span class="res ${v ? "v" : "d"}">${v ? "✓" : "✗"}</span>`
-      + `<span>rede #${e.rede} · ${v ? "vitória" : "derrota"}</span>`
-      + `<span class="det">${e.turnos} turnos · ${e.quadros.length} jogadas</span>`;
-    d.onclick = () => tocar(e);
-    alvo.append(d);
-  }
+  for (const e of vitorias) alvo.append(linhaRep(e, false));
 }
+
 
 function tocar(e) {
   pararReplay();
@@ -458,21 +517,37 @@ $("repPausa").onclick = () => {
   $("repPausa").textContent = repPausado ? "▶" : "⏸";
   if (!repPausado) proximoQuadro();
 };
-$("soVit").onchange = listarReplays;
 
 /** chega um quadro AO VIVO: entra no histórico sempre; só pinta se não houver
     replay na tela, senão o replay seria atropelado pelo treino */
+/** chega um quadro AO VIVO: entra no histórico só se for VITÓRIA; e só pinta se
+    não houver replay na tela, senão o replay seria atropelado pelo treino */
 function desenhar(s) {
-  epAtual.push(s);
+  if (epAtual.length < MAX_QUADROS) epAtual.push(s);
   if (s.fim) {
-    historico.unshift({ res: s.fim.res, turnos: s.fim.turno, rede: s.rede,
-                        quadros: epAtual });
+    nBat++;
+    if (s.fim.res === "vitoria") {
+      nVit++;
+      /* quantos Pokémon SEUS caíram até o fim — é o critério de "melhor" */
+      const perdidos = (s.meu || []).filter((m) => m.hp <= 0).length;
+      const ep = { res: s.fim.res, turnos: s.fim.turno, rede: s.rede,
+                   perdidos, quadros: epAtual };
+      vitorias.unshift(ep);
+      while (vitorias.length > HIST_MAX) vitorias.pop();
+      if (melhorQue(ep, melhorVit)) melhorVit = ep;
+    }
     epAtual = [];
-    while (historico.length > HIST_MAX) historico.pop();
     listarReplays();
   }
-  if (!emReplay()) pintarQuadro(s);
+  if (emReplay()) return;
+  const agora = performance.now();
+  /* o quadro FINAL sempre pinta: é o que mostra quem ganhou */
+  if (s.fim || agora - ultimaPinta >= MS_PINTA) {
+    ultimaPinta = agora;
+    pintarQuadro(s);
+  }
 }
+
 
 function pintarQuadro(s) {
   $("mTurno").textContent = s.turno ?? "—";
