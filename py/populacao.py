@@ -331,7 +331,16 @@ def treinar(args):
                 ind.aval = av
                 if av["vitoria"] > ind.melhor["vitoria"]:
                     ind.melhor = dict(av, atualizacao=n_atual, passos=passos)
-            ordem = sorted(inds, key=lambda x: -x.aval["vitoria"])
+            # Ordena por (vitória, KOs, dano), não só por vitória.
+            #
+            # Antes de alguma rede ganhar a primeira batalha na dificuldade
+            # cheia, TODAS marcam 0,0% — e aí o `sorted` estável desempatava por
+            # ÍNDICE. A seleção então clonava a rede 0 por cima das últimas da
+            # lista, que por acaso eram as de maior dano: o PBT andava por ruído
+            # exatamente na fase em que mais precisa de sinal. KOs e dano dão o
+            # gradiente contínuo que falta enquanto a vitória é tudo zero.
+            ordem = sorted(inds, key=lambda x: (-x.aval["vitoria"], -x.aval["kos"],
+                                                -x.aval["dano"]))
             print(f"\n  PLACAR na dificuldade CHEIA ({args.avaliar_n} batalhas por rede):")
             for pos, ind in enumerate(ordem, 1):
                 av = ind.aval
