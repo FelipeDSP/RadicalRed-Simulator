@@ -223,12 +223,18 @@ function tentar() {
     + (out.r.alternativas[1]
        ? ` | 2a ${out.r.alternativas[1].nome} (${(100 * out.r.alternativas[1].v).toFixed(0)}%)`
        : "");
+  /* Confiança baixa é informação, não detalhe.
+     Numa decisão em que a rede ficou 52% contra 46%, o "conselho" é cara ou
+     coroa — e quem lê a linha não tem como saber disso sem o aviso. Aconteceu:
+     ela sugeriu Flip Turn com 52% num turno em que o Swampert morria antes de
+     usar o golpe, e a segunda opção (trocar) era a certa. */
+  const aviso = out.r.prob < 0.6 ? "   <<< INCERTA, pense junto" : "";
   /* Formato em LINHAS, nao tudo numa so.
      Antes era `seq acao texto`, e o texto do turno tem espacos e numeros —
      "T5 Urshifu 100%(6/6) vs ...". O casamento no Lua as vezes agarrava um
      pedaco do fim em vez da linha inteira, e o console imprimia so "Detect".
      Com o texto numa linha propria nao ha o que confundir. */
-  fs.writeFileSync(RESPOSTA, out.seq + ' ' + out.r.acao + '\n' + linha + '\nFIM\n', 'utf-8');
+  fs.writeFileSync(RESPOSTA, out.seq + ' ' + out.r.acao + '\n' + (linha + aviso) + '\nFIM\n', 'utf-8');
 
   const e = out.estado;
   const meuA = e.meu[e.ativoMeu], iaA = e.ia[e.ativoIa];
