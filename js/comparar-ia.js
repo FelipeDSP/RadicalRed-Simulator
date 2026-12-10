@@ -130,6 +130,7 @@ const finais = linhas.filter((l) => l.ia.aiState === 2);
 const vistos = new Set();
 let total = 0, naArgmax = 0, mesmaOrdem = 0, identicas = 0;
 let esperado = 0, empatesPort = 0, empatesRom = 0;
+let teto = 0;
 const falhas = [];
 const porAtk = new Map();   // fidelidade por Pokémon atacante
 
@@ -176,6 +177,11 @@ for (const l of finais) {
     e.n++; e.esp += pAcerto; if (ok1) e.certo++;
   }
   esperado += pAcerto;
+  /* TETO: a ROM tambem sorteia entre os golpes que ela empata. Mesmo um port
+     PERFEITO, com o conjunto de empates identico, so acertaria 1/|empates| das
+     vezes. Sem isso, 57% parece erro de 43 pontos quando o maximo possivel ja
+     e bem menor que 100. */
+  teto += 1 / aR.idx.length;
   empatesPort += aP.idx.length;
   empatesRom += aR.idx.length;
 
@@ -221,7 +227,11 @@ if (linhasAtk.length) {
 }
 
 console.log("");
-console.log("  Leitura: o port concorda com a ROM em ~57% das escolhas de golpe.");
+console.log(`  TETO desta metrica: ${(100 * teto / total).toFixed(1)}%`);
+console.log("  A ROM sorteia entre os golpes que ela mesma empata, entao nem um port");
+console.log("  PERFEITO acertaria 100%. Compare o esperado com ESTE numero.");
+console.log(`  aproveitamento: ${(100 * esperado / teto).toFixed(1)}% do maximo possivel`);
+console.log("");
 console.log("");
 console.log("  NÃO conclua daí que as taxas do arena estão otimistas. Eu escrevi isso");
 console.log("  aqui por muito tempo, e js/quanto-importa.js mostrou que está errado: a");
