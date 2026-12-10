@@ -227,6 +227,15 @@ else
   console:log("[dano] sem arquivo (" .. tostring(err) .. ") — use rrdano_dump()")
 end
 
-callbacks:add("frame", aoFrame)
+-- Recarregável: remove o callback da execução anterior antes de registrar.
+--
+-- Sem isto, rodar `dofile` de novo ADICIONA um segundo callback e o antigo
+-- continua disparando a cada frame — inclusive com o bug que você acabou de
+-- corrigir. O sintoma é cruel: o erro aponta uma linha que já não existe no
+-- arquivo, e nenhuma edição parece surtir efeito.
+if _G.RR_CB_DANO then
+  pcall(function() callbacks:remove(_G.RR_CB_DANO) end)
+end
+_G.RR_CB_DANO = callbacks:add("frame", aoFrame)
 console:log("[dano] carregado. Jogue normal; lutas de TREINADOR valem mais,")
 console:log("[dano] porque repetem os mesmos confrontos. rrdano_status() mostra o total.")

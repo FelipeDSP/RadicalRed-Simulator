@@ -48,6 +48,15 @@ local function statusNome(s1)
   return ""
 end
 
+-- Declarados ANTES de `mon()`, que lê `cooldown`.
+--
+-- Em Lua, uma função enxerga apenas os locais declarados ACIMA dela; declarado
+-- depois, o nome vira uma global `nil` e o erro só aparece em execução, dentro
+-- da batalha. Foi exatamente o que aconteceu.
+local cooldown = {}      -- slot -> turnos restantes de cooldown de troca
+local espAtiva = {}      -- slot -> espécie do ativo, para detectar quem entrou
+
+
 local function naRam(p) return p >= 0x02000000 and p <= 0x03FFFFFF end
 
 -- Estado completo de um combatente, como o Conselheiro espera.
@@ -89,8 +98,6 @@ local function hp(slot) return emu:read16(MONS + slot * STRIDE + 0x28) end
 -- entra e sai. Isso evita ter de localizar gPlayerParty/gEnemyParty, que era o
 -- maior risco desta etapa.
 local roster = { [0] = {}, [1] = {} }   -- lado -> lista na ordem em que apareceram
-local cooldown = {}                      -- slot -> turnos restantes de cooldown de troca
-local espAtiva = {}                      -- slot -> espécie do ativo, para detectar entrada
 local ultimo = {}                        -- slot -> espécie vista no frame anterior
 
 local function lado(slot) return slot % 2 end
@@ -235,6 +242,15 @@ function rede_status()
   end
 end
 
-callbacks:add("frame", aoFrame)
+-- Recarregável: remove o callback da execução anterior antes de registrar.
+--
+-- Sem isto, rodar `dofile` de novo ADICIONA um segundo callback e o antigo
+-- continua disparando a cada frame — inclusive com o bug que você acabou de
+-- corrigir. O sintoma é cruel: o erro aponta uma linha que já não existe no
+-- arquivo, e nenhuma edição parece surtir efeito.
+if _G.RR_CB_REDE then
+  pcall(function() callbacks:remove(_G.RR_CB_REDE) end)
+end
+_G.RR_CB_REDE = callbacks:add("frame", aoFrame)
 console:log("[rede] carregado. Suba o servidor:  node js/servidor-mgba.js")
 console:log("[rede] entre na luta; quando o menu parar, o conselho aparece aqui.")
