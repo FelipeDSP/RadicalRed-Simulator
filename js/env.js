@@ -136,6 +136,8 @@ class Ambiente {
     this.hpIaIni = this.ia.reduce((s, m) => s + m.maxhp, 0);
     this.hpMeuIni = this.meu.reduce((s, m) => s + m.maxhp, 0);
     this.turnoAtual = 0;
+    this.contrib = new Array(this.meu.length).fill(0);
+    this.turnosEmCampo = new Array(this.meu.length).fill(0);
     this.fim = false;
     this.resultado = null;
     this.gen = this._laco(this.meu, this.ia, this.flagsIA, this.cfg.maxT);
@@ -154,10 +156,27 @@ class Ambiente {
     if (this.fim) throw new Error("step() depois do fim; chame reset()");
     this.trocaGanho = 0;
     const antes = this._placar();
+    /* Contribuição por slot, para a mutação da população saber QUEM trocar.
+     *
+     * Sem isto a mutação sorteia o slot uniformemente, e um Pokémon que não faz
+     * nada fica de carona num build vencedor indefinidamente — medido: num build
+     * de 67% havia um Quagsire com 0% do dano, 0 nocautes e morte em 100% das
+     * batalhas, só porque nunca calhou de a mutação tirá-lo.
+     *
+     * O crédito vai para quem está EM CAMPO quando o HP do chefe cai. Veneno e
+     * areia também contam a favor dele, e tudo bem: a medida não precisa ser
+     * justa, precisa separar quem trabalha de quem ocupa espaço. */
+    const iAtivo = this.meu.indexOf(this.aEu);
+    const hpIaAntes = this.ia.reduce((t, m) => t + m.hp, 0);
     const bruta = typeof acao === "number" ? this._traduzir(acao) : acao;
     const p = this.gen.next(bruta);
     if (p.done) { this.fim = true; this.resultado = p.value; this.pendente = null; }
     else this.pendente = p.value;
+    if (iAtivo >= 0) {
+      const dado = hpIaAntes - this.ia.reduce((t, m) => t + m.hp, 0);
+      if (dado > 0) this.contrib[iAtivo] += dado;
+      this.turnosEmCampo[iAtivo] += 1;
+    }
     const depois = this._placar();
     return Object.assign(this.observar(), {
       recompensa: this._recompensa(antes, depois),

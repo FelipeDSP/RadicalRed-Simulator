@@ -157,8 +157,17 @@ class Arena:
             raise RuntimeError(r["erro"])
         return r["builds"]
 
-    def mutar(self, build, forca: int = 1, semente: int = 1) -> dict:
-        r = self._pedir({"cmd": "mutar", "build": build, "forca": forca, "semente": semente})
+    def mutar(self, build, forca: int = 1, semente: int = 1, envs=None) -> dict:
+        """`envs` = os ambientes do indivíduo DONO deste build.
+
+        O servidor soma o dano que cada slot causou neles e troca com mais
+        chance quem menos contribuiu. Sem isso a escolha é uniforme e um
+        Pokémon que não faz nada fica de carona num build vencedor por
+        gerações — medido num build de 67%: Quagsire com 0% do dano, 0
+        nocautes e morte em 100% das batalhas.
+        """
+        r = self._pedir({"cmd": "mutar", "build": build, "forca": forca,
+                         "semente": semente, "envs": list(envs or [])})
         if r.get("erro"):
             raise RuntimeError(r["erro"])
         return r

@@ -58,6 +58,9 @@ const S = {
    * rede controla uma fatia dos ambientes — então o time não pode ser global.
    * `null` numa posição cai no `cfgTime` comum. */
   cfgPorEnv: [],
+  /* dano acumulado por slot, por ambiente. Zera quando o build daquele ambiente
+     muda, senão a contribuição de um time contaminaria a decisão sobre outro. */
+  contrib: [],
   /* pool de escolhas (Pokémon possuídos + golpes de nível). Fica no servidor
    * porque a geração e a mutação de build vivem no JS: ter uma segunda
    * implementação em Python daria duas verdades que divergem com o tempo. */
@@ -148,6 +151,7 @@ function resetar(i) {
  * batalha — a que decide — porque `resetar` já trocou os Pokémon de lugar. */
 function passo(i, acao, gancho) {
   const env = S.envs[i];
+  const contribAntes = env.contrib ? env.contrib.slice() : null;
   const antesLog = gancho ? env.B.log.length : 0;
   const r = env.step(acao);
   env._retorno += r.recompensa;
@@ -157,6 +161,15 @@ function passo(i, acao, gancho) {
 
   /* fechou um episódio: estatísticas antes do auto-reset */
   const hpIa = env.ia.reduce((s, m) => s + m.hp, 0);
+  /* a contribuição do episódio vai para o acumulador do ambiente, que é a fonte
+     da mutação guiada. Fica aqui e não no Python para não mexer no protocolo
+     binário do passo, que é o caminho quente. */
+  if (env.contrib) {
+    if (!S.contrib[i]) S.contrib[i] = [];
+    for (let k = 0; k < env.contrib.length; k++) {
+      S.contrib[i][k] = (S.contrib[i][k] || 0) + env.contrib[k];
+    }
+  }
   const fim = {
     recompensa: r.recompensa, fim: true, res: r.info.res,
     retorno: env._retorno, turnos: r.info.turno,
@@ -413,7 +426,21 @@ async function tratar(tipo, corpo) {
       if (!S.pool) { enviar(1, { erro: "pool não montado" }); return; }
       let sem = (m.semente || 1) >>> 0;
       const rnd = () => { sem = (sem * 1664525 + 1013904223) >>> 0; return sem / 4294967296; };
-      const b = pool.mutar(m.build, S.pool, rnd, m.forca || 1);
+      /* `envs` = os ambientes daquele indivíduo. A soma do que cada slot causou
+         neles diz quem trabalha, e a mutação troca com mais chance quem menos
+         contribui. Sem isso a escolha é uniforme e um passageiro fica para
+         sempre. */
+      let contrib = null;
+      if (Array.isArray(m.envs) && m.envs.length) {
+        contrib = [];
+        for (const i of m.envs) {
+          const c = S.contrib[i];
+          if (!c) continue;
+          for (let k = 0; k < c.length; k++) contrib[k] = (contrib[k] || 0) + c[k];
+        }
+        if (!contrib.length) contrib = null;
+      }
+      const b = pool.mutar(m.build, S.pool, rnd, m.forca || 1, contrib);
       enviar(1, { build: b, cfg: pool.paraCfg(b, S.pool, S.dados),
                   descr: pool.descrever(b, S.pool, S.dados.core) });
       return;
@@ -426,6 +453,7 @@ async function tratar(tipo, corpo) {
       S.cfgPorEnv = [];
       for (let i = 0; i < n; i++) S.cfgPorEnv[i] = m.equipes[i % m.equipes.length];
       S.envs = S.envs.map((_, i) => montarEnv(i));
+      S.contrib = [];          /* build novo, contribuição nova */
       const res = [];
       for (let i = 0; i < n; i++) res.push(resetar(i));
       log(`equipes trocadas (${m.equipes.length} builds)`);

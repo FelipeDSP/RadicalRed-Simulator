@@ -465,8 +465,12 @@ def treinar(args):
                           f"<- cópia mutada da rede {bom.idx} ({100 * bom.aval['vitoria']:.1f}%)")
                     ruim.clonar_de(bom, rng)
                     if args.builds and ruim.build is not None:
+                        # os ambientes de BOM, não de ruim: o build que está
+                        # sendo mutado é o dele, e é nele que a contribuição
+                        # de cada slot foi medida
                         mt = arena.mutar(ruim.build, forca=args.forca_mutacao,
-                                         semente=int(rng.integers(1, 2 ** 31)))
+                                         semente=int(rng.integers(1, 2 ** 31)),
+                                         envs=range(bom.idx * E, (bom.idx + 1) * E))
                         ruim.build, ruim.cfg, ruim.descr = mt["build"], mt["cfg"], mt["descr"]
                         mudou_build = True
                 if mudou_build:

@@ -132,7 +132,32 @@ function sortearGolpes(mon, rnd) {
  * As três mutações cobrem o que ele pediu: trocar Pokémon pela caixa, trocar
  * golpe, e reordenar (quem começa a luta).
  */
-function mutar(build, pool, rnd, forca = 1) {
+/**
+ * Escolhe QUAL slot trocar, com chance inversa à contribuição.
+ *
+ * Sem isto o sorteio é uniforme, e um Pokémon que não faz nada fica de carona
+ * num build vencedor indefinidamente: a seleção só olha o resultado do time, e
+ * a mutação nunca calhava de tirá-lo. Medido num build de 67% — um Quagsire com
+ * 0% do dano, 0 nocautes e morte em 100% das batalhas, intocado por gerações.
+ *
+ * O peso é `(máximo - contribuição) + piso`. O piso existe para que nem o melhor
+ * do time fique imune: às vezes a peça boa está no lugar errado, e um build só
+ * sai do ótimo local se puder perder alguém que parece bom.
+ */
+function escolherSlot(n, rnd, contrib) {
+  if (!contrib || contrib.length < n) return Math.floor(rnd() * n);
+  let max = 0;
+  for (let i = 0; i < n; i++) max = Math.max(max, contrib[i] || 0);
+  const piso = Math.max(1, max * 0.15);
+  const pesos = [];
+  let soma = 0;
+  for (let i = 0; i < n; i++) { const w = (max - (contrib[i] || 0)) + piso; pesos.push(w); soma += w; }
+  let r = rnd() * soma;
+  for (let i = 0; i < n; i++) { r -= pesos[i]; if (r <= 0) return i; }
+  return n - 1;
+}
+
+function mutar(build, pool, rnd, forca = 1, contrib = null) {
   const novo = build.map((b) => ({ mon: b.mon, golpes: [...b.golpes] }));
   for (let k = 0; k < forca; k++) {
     const tipo = rnd();
@@ -141,13 +166,14 @@ function mutar(build, pool, rnd, forca = 1) {
       const usados = new Set(novo.map((b) => b.mon));
       const livres = pool.mons.map((_, i) => i).filter((i) => !usados.has(i));
       if (livres.length) {
-        const pos = Math.floor(rnd() * novo.length);
+        const pos = escolherSlot(novo.length, rnd, contrib);
         const novoMon = livres[Math.floor(rnd() * livres.length)];
         novo[pos] = { mon: novoMon, golpes: sortearGolpes(pool.mons[novoMon], rnd) };
       }
     } else if (tipo < 0.85) {
-      /* troca UM golpe de um Pokémon */
-      const pos = Math.floor(rnd() * novo.length);
+      /* troca UM golpe de um Pokémon — também enviesado: quem não machuca é
+         quem mais precisa de golpe novo */
+      const pos = escolherSlot(novo.length, rnd, contrib);
       const mon = pool.mons[novo[pos].mon];
       const atuais = new Set(novo[pos].golpes);
       const livres = mon.golpes.filter((g) => !atuais.has(g));
@@ -228,4 +254,4 @@ function descrever(build, pool, core) {
   });
 }
 
-module.exports = { montarPool, buildAleatorio, buildGuloso, mutar, paraCfg, descrever, sortearGolpes };
+module.exports = { montarPool, buildAleatorio, buildGuloso, mutar, escolherSlot, paraCfg, descrever, sortearGolpes };
