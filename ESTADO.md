@@ -51,47 +51,53 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
-**A IA da ROM executa dentro do simulador e reproduz as notas reais.**
-Marco atingido em 10/12/2026.
+**A IA da ROM executa no simulador e reproduz 87,5% das notas reais.**
 
-`rom/despejar-ram.lua` fotografa EWRAM e IWRAM no instante em que `aiState`
-vira 2 (a IA acabou de pontuar). `rom/ia_foto.py` carrega a foto e roda os três
-scripts sobre ela. Resultado nas duas primeiras fotos:
+`rom/despejar-ram.lua` fotografa EWRAM no instante em que `aiState` vira 2.
+`rom/ia_foto.py` roda uma foto, `rom/ia_lote.py` roda todas e soma.
 
-| foto | situação | ROM | execução |
-|---|---|---|---|
-| 000 | Rotom-Frost vs Urshifu | `[102,100,100,100]` | **4/4 idênticas** |
-| 001 | Raichu-Alola vs Urshifu | `[109,100,105,100]` | **3/4** |
+Resultado em 20 fotos (Erika, Bugsy e um NPC — nove Pokémon diferentes):
 
-**7/8 no total**, contra 57,2% do port em JS.
+```
+=== 70/80 notas idênticas (87,5%) ===
+  Delcatty / Kleavor / Araquanid / Cryogonal   100%
+  Scizor 91,7% · Vikavolt 83,3% · Scyther 83,3%
+  Linoone 75% · Ogerpon-Cornerstone 66,7%
+```
 
-A única divergência é **Rising Voltage** (ROM 109, execução 100) — o golpe que
-dobra de poder no terreno elétrico, que é exatamente o campo da luta do Surge.
-O +9 é o bônus de "esse golpe mata", e depende do dano com o terreno aplicado.
-
-O que destravou: parar de MONTAR o estado e passar a CARREGÁ-LO. Os scripts
-leem dezenas de campos de `gBattleStruct` (96 leituras só em `+0x004` numa
-decisão), e struct zerada não gera erro — a função lê 0 e devolve a nota
-intacta sem reclamar.
+Para comparar: o port em JS acerta **57,2%** com teto de 82,5%. Isto **passa do
+teto** porque não é comparação estatística — é o código da ROM rodando.
 
 ## Próximo passo
 
-**Explicar a divergência do Rising Voltage.** Duas hipóteses, nenhuma testada:
+**Explicar as 10 divergências.** Elas têm padrão: a execução sai sempre MAIS
+BAIXA, e sempre nos bônus de `+2` e `+9` — a família "esse golpe mata" e "esse
+é o maior dano". Casos:
 
-1. **Momento da foto.** Ela é tirada com `aiState == 2`, quando a pontuação dos
-   quatro golpes já terminou. Se algum script escreve na struct enquanto
-   pontua, re-rodar o golpe 0 a partir do estado final não reproduz o estado em
-   que ele foi pontuado. Testar: fotografar com `aiState < 2` e comparar.
-2. **Região de RAM não coberta.** A foto cobre EWRAM (`0x02000000`, 256 KB) e
-   IWRAM (`0x03000000`, 32 KB). Se o CFRU guarda o terreno fora disso, o dado
-   não está na foto. Testar: localizar onde o terreno é lido e conferir se o
-   endereço cai nas faixas despejadas.
+```
+Ogerpon  Power Whip    ROM 109  execução 100
+Ogerpon  Ivy Cudgel    ROM 109  execução 100
+Vikavolt Volt Switch   ROM  76  execução  91
+Scizor   Rock Smash    ROM 102  execução 100
+Scyther  Aerial Ace    ROM 102/109  execução 100
+Linoone  Odor Sleuth   ROM  91  execução  90
+```
 
-Depois disso, o caminho para usar isso em escala: gerar notas exatas a partir
-de fotos e **recalibrar o `ia-calibrada.js`** contra elas. Rodar o
-interpretador dentro do treino é inviável — são milhões de decisões a ~10 mil
-instruções cada — mas gerar alguns milhares de exemplos exatos e ajustar as
-regras do port é.
+Hipótese: esses bônus comparam o dano entre os quatro golpes, e a comparação
+depende de estado que a passagem original produziu enquanto pontuava — estado
+que a foto, tirada DEPOIS de tudo pontuado, não reproduz na ordem certa.
+
+Teste sugerido: fotografar com `aiState < 2` (antes de pontuar) e comparar.
+Basta trocar a condição no `despejar-ram.lua`.
+
+Sobra também um erro isolado: `deref nulo em 0x0000000C (pc 0x09079754)` no
+U-turn do Ogerpon.
+
+Depois disso, o caminho para escala: gerar notas exatas em lote e **recalibrar
+o `ia-calibrada.js`** contra elas. Rodar o interpretador dentro do treino é
+inviável (milhões de decisões a ~10 mil instruções cada), mas gerar alguns
+milhares de exemplos exatos e ajustar as regras do port é — e vale para os 171
+chefes, não só para o Surge.
 
 ---
 
@@ -238,7 +244,12 @@ importa, e por isso o passo atual é executá-la da ROM.
    ligado e o jogo jogou sozinho.
 7. **Ler o save certo.** Uma cópia velha dentro do projeto custou uma tarde de
    medições sobre um time que não existia mais.
-8. **A party da run tem Pokémon com habilidade trocada pelo item.** Sempre ler
+8. **Zerado não é ausente.** Tirei o IWRAM do despejo porque ZERÁ-LO não
+   mudava o resultado. Mas a pilha do interpretador fica em `0x03007F00`: sem a
+   região MAPEADA, o `push` escreve no vazio e o PC salta para um endereço
+   impossível. As 20 fotos novas falharam todas com "limite de instruções em
+   0x001E83" enquanto as duas antigas passavam.
+9. **A party da run tem Pokémon com habilidade trocada pelo item.** Sempre ler
    do save, nunca do `habPadrao` do motor (que devolve a **oculta**).
 
 ---

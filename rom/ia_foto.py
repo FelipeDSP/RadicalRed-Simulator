@@ -49,6 +49,15 @@ nome_sp = lambda sp: ((CORE["species"].get(str(sp)) or {}).get("k")
 def carregar_foto(caminho: Path):
     """Devolve (memoria, endereco_da_struct_ia, tipo_de_batalha)."""
     mem = carregar_rom()
+    # IWRAM SEMPRE mapeado, mesmo que a foto não o traga.
+    #
+    # O despejo deixou de incluí-lo porque ZERÁ-LO não mudava o resultado. Mas
+    # zerado não é ausente: a pilha do interpretador fica em 0x03007F00, e sem
+    # a região mapeada o `push` escreve no vazio, o `pop` devolve lixo e o PC
+    # salta para um endereço impossível. Sintoma: 'limite de instruções em
+    # 0x001E83' em todas as fotos novas, enquanto as duas antigas (que ainda
+    # traziam IWRAM) seguiam passando.
+    mem.mapear(0x03000000, 0x8000)
     ia = btype = None
     linhas = caminho.read_text(encoding="utf-8").split("\n")
     i = 0
