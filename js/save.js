@@ -102,7 +102,12 @@ for (let i = 0; i < 10; i++) DEC[0xA1 + i] = String(i);
 /** localiza o slot de gravação mais recente e devolve {id: offset} */
 function acharSlot(dv, tamanho) {
   const slots = {};
-  for (let i = 0; i < tamanho / SETOR; i++) {
+  /* `floor`, não divisão solta: o mGBA grava um rodapé de 16 bytes no fim do
+     .sav (131.088 em vez de 131.072), e iterar até a fração fazia o leitor
+     tentar ler um 33º setor que não existe — o save que ELE está jogando era
+     justamente o que não abria. */
+  const nSetores = Math.floor(tamanho / SETOR);
+  for (let i = 0; i < nSetores; i++) {
     const o = i * SETOR;
     if (dv.getUint32(o + 0xFF8, true) !== SIG) continue;
     const id = dv.getUint16(o + 0xFF4, true);

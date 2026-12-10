@@ -105,7 +105,11 @@ function derivarN(dv, o) {
 
 function acharSlot(dv, tamanho) {
   const slots = {};
-  for (let i = 0; i < tamanho / SETOR; i++) {
+  /* o mGBA acrescenta um rodapé de 16 bytes ao .sav (131.088). Iterar até a
+     fração procuraria um 33º setor inexistente. O rodapé é preservado porque a
+     escrita copia o arquivo inteiro e só troca bytes dentro dos setores. */
+  const nSetores = Math.floor(tamanho / SETOR);
+  for (let i = 0; i < nSetores; i++) {
     const o = i * SETOR;
     if (dv.getUint32(o + 0xFF8, true) !== SIG) continue;
     const id = dv.getUint16(o + 0xFF4, true);
@@ -303,7 +307,9 @@ if (require.main === module) {
      moveset de um Pokémon em outro se a ordem tiver mudado no jogo */
   const lista = [];
   const usados = new Set();
-  for (const c of cfgs) {
+  /* no modo --time o casamento é posicional, então procurar a espécie na party
+     não só é inútil como avisa sobre algo que é o objetivo do comando */
+  for (const c of (timeTodo ? [] : cfgs)) {
     const i = antes.party.findIndex((p, k) => p.sp === c.sp && !usados.has(k));
     if (i < 0) {
       console.error(`  aviso: ${c.sp} não está na party do save; pulando`);
