@@ -61,8 +61,13 @@ for (let i = 0; i < 10; i++) ENC[String(i)] = 0xA1 + i;
  * pode virar o bit 0 e mudar a habilidade do Pokémon sem que ninguém peça. Como
  * 25 é ímpar, existe um único resto módulo 50 que satisfaz as duas condições.
  */
-function pidComNatureza(pid, nat) {
-  const parBit = pid & 1;
+function pidComNatureza(pid, nat, slotHab) {
+  /* Ao trocar a ESPÉCIE do slot, preservar o bit de habilidade do Pokémon
+     antigo vira sorteio: o novo pode nascer com a habilidade errada, e o
+     simulador assumiu outra. `slotHab` força o bit certo. (Só funciona para os
+     dois primeiros slots — a habilidade oculta, que é o terceiro, não sai do
+     PID. Nenhum deste time precisa dela.) */
+  const parBit = slotHab != null ? (slotHab & 1) : (pid & 1);
   for (let r = 0; r < 50; r++) {
     if (r % 25 === nat && (r & 1) === parBit) {
       return (pid - (pid % 50) + r) >>> 0;
@@ -234,7 +239,14 @@ function aplicarTime(buf, plano, core, B) {
     const nat = (cfg.nat || 0) % 25;
     const st = B.C.stats(esp.s, cfg.lv, iv, ev, nat);
 
-    dv.setUint32(o + OFF_PID, pidComNatureza(dv.getUint32(o + OFF_PID, true), nat), true);
+    /* qual slot de habilidade corresponde à que o simulador assumiu */
+    let slotHab = null;
+    if (cfg.hab && esp.a) {
+      const k = esp.a.findIndex((a) => core.abilities[(a || [])[0]] === cfg.hab);
+      if (k === 0 || k === 1) slotHab = k;
+    }
+    dv.setUint32(o + OFF_PID,
+      pidComNatureza(dv.getUint32(o + OFF_PID, true), nat, slotHab), true);
     escreverApelido(buf, o + OFF_APELIDO, esp.k || esp.n);
     dv.setUint16(o + OFF_SP, cfg.sp, true);
     /* Preserva a experiência quando espécie e nível não mudam. Reescrever com o
@@ -275,6 +287,7 @@ function aplicarTime(buf, plano, core, B) {
       deNv: lvAntes,
       para: esp.k || esp.n, paraNv: cfg.lv, exp,
       golpes: (cfg.mv || []).map((x) => (core.moves[x] && core.moves[x].n) || `?${x}`),
+      hab: cfg.hab || null, slotHab,
       st,
     });
   }
@@ -350,6 +363,8 @@ if (require.main === module) {
     if (timeTodo) {
       console.log(`slot ${r.slot}: ${r.de} nv${r.deNv}  ->  ${r.para} nv${r.paraNv}`);
       console.log(`   golpes: ${r.golpes.join(", ")}`);
+      console.log(`   habilidade: ${r.hab || "—"}`
+        + (r.slotHab == null ? "   (slot não forçado — confira no jogo)" : ` (slot ${r.slotHab})`));
       console.log(`   exp ${r.exp.toLocaleString("pt-BR")} · HP ${r.st.hp} · `
         + `atk ${r.st.atk} def ${r.st.def} spa ${r.st.spa} spd ${r.st.spd} vel ${r.st.spe}`);
     } else {
