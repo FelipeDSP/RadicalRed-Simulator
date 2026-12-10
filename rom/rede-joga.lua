@@ -196,77 +196,88 @@ end
 -- A grade de golpes é 2x2 na mesma ordem dos 4 golpes.
 
 local K = C.GBA_KEY
-local fila = {}            -- lista de teclas a apertar, em ordem
+local fila = {}            -- lista de passos: {t=tecla} ou {w=quadros de espera}
+local passoAtual = nil
 local faseTecla = 0
 -- LIGADO por padrão: é o que se quer ao carregar o script. `rede_auto(false)`
 -- devolve o controle a você.
 local autoLigado = true
+-- LIGADO enquanto a navegação de menu não estiver provada: sem ver a sequência
+-- de teclas, um erro de cursor é indistinguível de um erro de decisão.
+local verboso = true
 
-local function enfileirar(...)
-  for _, t in ipairs({ ... }) do fila[#fila + 1] = t end
-end
+local NOMES = {}
+for nome, v in pairs(K) do NOMES[v] = nome end
+
+local function tecla(t) fila[#fila + 1] = { t = t } end
+local function esperar(n) fila[#fila + 1] = { w = n } end
+
+-- Quanto esperar DEPOIS de confirmar, para a tela seguinte montar.
+--
+-- Era isto que quebrava tudo: o script apertava A em LUTAR e já mandava as
+-- setas do golpe no quadro seguinte. O menu de golpes leva dezenas de quadros
+-- para aparecer, então as setas caíam no vazio, o cursor não andava e ele
+-- confirmava o que estivesse marcado. Para o jogo, não houve erro nenhum — as
+-- teclas simplesmente não existiram.
+local ESPERA_MENU = 45
+local ESPERA_TECLA = 10
 
 -- leva o cursor ao canto (posição 0) e depois anda até `i` numa grade 2x2
 local function irPara(i)
-  enfileirar(K.LEFT, K.UP, K.LEFT, K.UP)
-  if i % 2 == 1 then enfileirar(K.RIGHT) end
-  if i >= 2 then enfileirar(K.DOWN) end
+  for _, t in ipairs({ K.LEFT, K.UP, K.LEFT, K.UP }) do tecla(t); esperar(ESPERA_TECLA) end
+  if i % 2 == 1 then tecla(K.RIGHT); esperar(ESPERA_TECLA) end
+  if i >= 2 then tecla(K.DOWN); esperar(ESPERA_TECLA) end
 end
 
 local function planejar(acao)
   fila = {}
   -- B duas vezes antes de tudo: se a jogada anterior deixou o jogo dentro de um
-  -- submenu ou de uma tela de resumo, nada do que vem depois faz sentido, e o
-  -- script fica preso repetindo a mesma sequência para sempre. Foi o que
-  -- aconteceu: o cursor parou no Pokémon ATIVO, cujo submenu não tem "Trocar",
-  -- então o segundo A abria o RESUMO e tudo travava ali.
-  enfileirar(K.B, K.B)
+  -- submenu ou de uma tela de resumo, nada do que vem depois faz sentido.
+  tecla(K.B); esperar(ESPERA_TECLA); tecla(K.B); esperar(ESPERA_MENU)
   if acao <= 3 then
-    irPara(0); enfileirar(K.A)          -- menu de ação -> LUTAR
-    irPara(acao); enfileirar(K.A)       -- grade de golpes -> o golpe escolhido
+    irPara(0); tecla(K.A); esperar(ESPERA_MENU)   -- menu de ação -> LUTAR
+    irPara(acao); tecla(K.A); esperar(ESPERA_MENU) -- grade de golpes -> o golpe
   elseif acao <= 9 then
-    irPara(2); enfileirar(K.A)          -- menu de ação -> POKEMON
-    -- A lista do time DÁ A VOLTA, ao contrário dos menus em grade. Então
-    -- apertar CIMA não encosta em lugar nenhum: embaralha. A lista abre com o
-    -- cursor no primeiro slot, então basta descer o necessário.
-    for _ = 1, acao - 4 do enfileirar(K.DOWN) end
-    enfileirar(K.A)                     -- abre o submenu do Pokémon
-    enfileirar(K.A)                     -- "TROCAR" é a primeira opção
+    irPara(2); tecla(K.A); esperar(ESPERA_MENU)   -- menu de ação -> POKEMON
+    -- A lista do time DÁ A VOLTA, ao contrário dos menus em grade, então não dá
+    -- para normalizar apertando CIMA. Ela abre no primeiro slot; basta descer.
+    for _ = 1, acao - 4 do tecla(K.DOWN); esperar(ESPERA_TECLA) end
+    tecla(K.A); esperar(ESPERA_MENU)              -- abre o submenu do Pokémon
+    tecla(K.A); esperar(ESPERA_MENU)              -- "TROCAR" é a primeira opção
   else
-    -- Poção: a mochila tem página, cursor e quantidade variável, e errar ali
-    -- gasta item de verdade. Fica manual até eu conseguir ler o cursor.
     console:log("[rede] a rede quer usar POÇÃO — use você, eu não mexo na mochila")
     return false
   end
   return true
 end
 
--- Ciclo de 8 frames por tecla: 3 apertada, 5 solta. O jogo precisa da BORDA de
--- subida; segurar o botão não conta como dois apertos. Mesmo ritmo do
--- auto-ia.lua, que já coletou milhares de decisões reais sem travar.
+-- Ciclo por passo: tecla = 4 quadros apertada e 6 solta (o jogo precisa da
+-- BORDA de subida; segurar não conta como dois apertos). Espera = só queima
+-- quadros, sem tocar no controle.
 local function tocarFila()
-  if #fila == 0 then return false end
-  local fase = faseTecla % 8
-  if fase == 0 then
-    emu:setKeys(1 << fila[1])
-  elseif fase == 3 then
-    emu:setKeys(0)
-  elseif fase == 7 then
-    table.remove(fila, 1)
+  if passoAtual == nil then
+    if #fila == 0 then return false end
+    passoAtual = table.remove(fila, 1)
+    faseTecla = 0
+    if passoAtual.t and verboso then
+      console:log("[rede] tecla " .. (NOMES[passoAtual.t] or passoAtual.t))
+    end
   end
+  if passoAtual.w then
+    faseTecla = faseTecla + 1
+    if faseTecla >= passoAtual.w then passoAtual = nil end
+    return true
+  end
+  if faseTecla == 0 then emu:setKeys(1 << passoAtual.t)
+  elseif faseTecla == 4 then emu:setKeys(0)
+  elseif faseTecla >= 10 then passoAtual = nil; return true end
   faseTecla = faseTecla + 1
   return true
 end
 
--- Trava de repetição: se a MESMA ação for planejada muitas vezes seguidas sem
--- que o estado mude, a sequência de botões não está surtindo efeito. Melhor
--- parar e avisar do que ficar apertando para sempre numa tela errada.
-local repetida, nRepetida = nil, 0
-
-function rede_teclas()
-  local t = {}
-  for _, k in ipairs(fila) do t[#t + 1] = tostring(k) end
-  console:log("[rede] fila: " .. (#t > 0 and table.concat(t, ",") or "vazia"))
+function rede_verboso(v)
+  verboso = (v ~= false)
+  console:log("[rede] registro de teclas " .. (verboso and "LIGADO" or "desligado"))
 end
 
 function rede_auto(lig)
@@ -353,6 +364,7 @@ local function aoFrame()
           parado = 0
           assinaturaAnt = ""
           faseTecla = 0
+          passoAtual = nil
         end
       end
     end
