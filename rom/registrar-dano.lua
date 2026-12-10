@@ -45,7 +45,7 @@ local SAIDA = "C:/Users/estud/Desktop/teste/rl-arena/rrai-dano.csv"
 local QUIETO = 20            -- frames sem nova queda para fechar um evento
 local TETO = 20000           -- linhas; depois disso para de gravar
 
-local CAB = "n;frame;tipoBatalha;golpe;ativo;rel;alvo;hpAntes;hpDepois;dano;quedas;atacante;defensor"
+local CAB = "tipo;n;frame;tipoBatalha;golpe;ativo;rel;alvo;hpAntes;hpDepois;dano;quedas;atacante;defensor"
 
 local log = {}
 local arquivo = nil
@@ -107,16 +107,36 @@ local function fechar(slot)
   local dano = ev.hpAntes - ev.hpDepois
   if dano <= 0 then return end
   if #log >= TETO then return end
-  local ativo = emu:read8(ACTIVE)
-  if ativo >= SLOTS then ativo = ev.ativo end
-  gravar(string.format("%d;%d;%08X;%d;%d;%d;%d;%d;%d;%d;%d;%s;%s",
+  gravar(string.format("D;%d;%d;%08X;%d;%d;%d;%d;%d;%d;%d;%d;%s;%s",
     #log, ev.frame, emu:read32(BTYPE), ev.golpe, ev.ativo, ev.rel,
     slot, ev.hpAntes, ev.hpDepois, dano, ev.quedas,
     ev.atacante, mon(slot)))
 end
 
+-- Quem ENTRA EM CAMPO, com estado completo.
+--
+-- É o teste mais fundo que existe aqui. Dano é detalhe fino; se a ESPÉCIE, o
+-- NÍVEL, o ITEM ou os GOLPES do time do chefe não baterem com o que o simulador
+-- monta, nada do que vem depois importa. Uma linha por Pokémon que pisa no
+-- campo, dos dois lados, e a comparação vira campo a campo.
+local espAnt = {}
+
+local function verEntradas()
+  for s = 0, SLOTS - 1 do
+    local sp = especie(s)
+    if sp ~= 0 and espAnt[s] ~= sp then
+      espAnt[s] = sp
+      gravar(string.format("E;%d;%d;%08X;0;%d;0;%d;0;0;0;0;%s;%s",
+        #log, frame, emu:read32(BTYPE), s, s, mon(s), ""))
+    elseif sp == 0 then
+      espAnt[s] = nil
+    end
+  end
+end
+
+
 local function zerar()
-  for s = 0, SLOTS - 1 do hpAnt[s] = nil; aberto[s] = nil end
+  for s = 0, SLOTS - 1 do hpAnt[s] = nil; aberto[s] = nil; espAnt[s] = nil end
 end
 
 local function aoFrame()
@@ -133,6 +153,7 @@ local function aoFrame()
     return
   end
   if not emLuta then emLuta = true; zerar() end
+  verEntradas()
 
   for s = 0, SLOTS - 1 do
     local sp = especie(s)
