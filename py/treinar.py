@@ -162,7 +162,7 @@ def treinar(args):
     arena = Arena(save=args.save, chefe=args.chefe, n_envs=args.envs, equipe=equipe,
                   dificuldade=dif0, pocoes=args.pocoes, pesos=pesos,
                   semente=args.semente, time=args.time, quieto=args.quieto,
-                  variante=args.variante)
+                  variante=args.variante, painel=args.painel)
 
     # Arena SEPARADA só para avaliar, sempre na DIFICULDADE CHEIA.
     #
@@ -369,6 +369,11 @@ def treinar(args):
             print(f"      >> avaliação na dificuldade CHEIA: "
                   f"{100 * av['vitoria']:5.1f}% em {av['n']} batalhas · "
                   f"KO {av['kos']:4.2f}/6 · dano {100 * av['dano']:5.1f}%{marca}")
+            if args.painel:
+                arena.painel({"dificuldade": arena.dificuldade, "envsPorRede": args.envs,
+                              "placar": [{"idx": 0, "vitoria": av["vitoria"],
+                                          "kos": av["kos"], "dano": av["dano"],
+                                          "geracao": 0}]})
             if eh_melhor:
                 melhor_aval = dict(av, atualizacao=n_atual, passos=passos_tot)
                 torch.save({"rede": rede.state_dict(), "tam_obs": arena.tam_obs,
@@ -478,6 +483,8 @@ def principal():
                    help="salto no retorno médio que dispara a vigia de exploit")
     p.add_argument("--salvar-cada", type=int, default=20)
     p.add_argument("--semente", type=int, default=1)
+    p.add_argument("--painel", type=int, default=None,
+                   help="porta do painel ao vivo (ex.: 8731); sem isto, não sobe")
     p.add_argument("--quieto", action="store_true")
     treinar(p.parse_args())
 

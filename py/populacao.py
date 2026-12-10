@@ -165,7 +165,7 @@ def treinar(args):
                   dificuldade=args.dificuldade, pocoes=args.pocoes, pesos=pesos,
                   semente=args.semente, time=args.time, equipe=equipe,
                   quieto=args.quieto, variante=args.variante, com_tms=args.com_tms,
-                  recompensa=args.recompensa)
+                  recompensa=args.recompensa, painel=args.painel, envs_por_rede=E)
     arena_aval = Arena(save=args.save, chefe=args.chefe, n_envs=N * args.envs_aval,
                        dificuldade=1.0, pocoes=args.pocoes, pesos=pesos,
                        semente=args.semente + 7717, time=args.time, equipe=equipe,
@@ -354,6 +354,16 @@ def treinar(args):
                                 ind.aval["n"], ind.melhor["vitoria"]])
             csv_f.flush()
             melhor = ordem[0]
+            if args.painel:
+                # `melhorRede` faz o painel re-apontar para a fatia de ambientes
+                # dela, então assistir é sempre assistir a melhor do momento.
+                arena.painel({
+                    "dificuldade": arena.dificuldade, "envsPorRede": E,
+                    "melhorRede": melhor.idx,
+                    "placar": [{"idx": i.idx, "vitoria": i.aval["vitoria"],
+                                "kos": i.aval["kos"], "dano": i.aval["dano"],
+                                "geracao": i.geracao} for i in ordem],
+                })
             if melhor.descr:
                 print()
                 print(f"   build da rede {melhor.idx}:")
@@ -443,6 +453,8 @@ def principal():
     p.add_argument("--recompensa", default="continua", choices=["continua", "degraus"],
                    help="continua = proporcional ao HP (padrão); degraus = faixas +1/+2/+3")
     p.add_argument("--semente", type=int, default=1)
+    p.add_argument("--painel", type=int, default=None,
+                   help="porta do painel ao vivo (ex.: 8731); sem isto, não sobe")
     p.add_argument("--quieto", action="store_true", default=True)
     treinar(p.parse_args())
 

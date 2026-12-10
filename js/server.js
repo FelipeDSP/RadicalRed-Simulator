@@ -19,6 +19,7 @@ const { lerSave } = require("./save.js");
 const { comoEsta, candidatos } = require("./time.js");
 const { Ambiente, N_ACOES } = require("./env.js");
 const pool = require("./pool.js");
+const painel = require("./painel.js");
 const { Batalha } = require(path.join(MOTOR, "batalha.js"));
 
 const log = (...a) => console.error("[server]", ...a);
@@ -141,10 +142,15 @@ function resetar(i) {
   return { obs: o.obs, mask: o.mask, recompensa: 0, fim: false, semente: s };
 }
 
-function passo(i, acao) {
+/* `gancho` é chamado com o episódio AINDA no estado pós-jogada, antes do
+ * auto-reset. Sem isso o painel perderia justamente a última jogada de cada
+ * batalha — a que decide — porque `resetar` já trocou os Pokémon de lugar. */
+function passo(i, acao, gancho) {
   const env = S.envs[i];
+  const antesLog = gancho ? env.B.log.length : 0;
   const r = env.step(acao);
   env._retorno += r.recompensa;
+  if (gancho) gancho(env, r, antesLog);
 
   if (!r.fim) return { obs: r.obs, mask: r.mask, recompensa: r.recompensa, fim: false, semente: S.sementeEp[i] };
 
@@ -208,14 +214,65 @@ function nomeAcao(env, a) {
   return g ? g.n : "golpe " + a;
 }
 
+/* ---------------- retrato para o painel ---------------- */
+
+/** a jogada em texto, no mesmo formato do replay (mesma leitura nos dois) */
+function descrever(env, a) {
+  const p = env.pendente;
+  if (!p) return "—";
+  if (p.tipo === "entrada") {
+    const m = env.meu[a - 4];
+    return `entra ${m ? m.nome : "slot " + (a - 4)}`;
+  }
+  return `turno ${p.turno}: ${nomeAcao(env, a)}`;
+}
+
+function umMon(m, ativo) {
+  return {
+    nome: m.nome, nivel: m.nivel, hp: m.hp, maxhp: m.maxhp,
+    pct: m.maxhp ? Math.max(0, m.hp / m.maxhp) : 0,
+    status: m.status || null, item: m.item || null, ativo: !!ativo,
+    golpes: (m.golpes || []).filter(Boolean).map((g) => ({
+      n: g.n, pp: g.pp, tipo: S.dados.core.nomeTipo ? null : null,
+    })),
+  };
+}
+
+function retrato(i, env, desc, r, antesLog) {
+  return {
+    env: i,
+    rede: Math.floor(i / Math.max(1, painel.C.envsPorRede)),
+    dificuldade: S.dificuldade,
+    turno: env.turnoAtual,
+    acao: desc,
+    recompensa: Number((r.recompensa || 0).toFixed(4)),
+    retorno: Number((env._retorno || 0).toFixed(3)),
+    /* as linhas que o MOTOR escreveu nesta jogada: é o que explica o que
+       aconteceu, e é o mesmo texto do replay salvo */
+    motor: env.B.log.slice(antesLog),
+    meu: env.meu.map((m) => umMon(m, m === env.aEu)),
+    chefe: env.ia.map((m) => umMon(m, m === env.aIa)),
+    fim: r.fim ? { res: r.info.res, turno: r.info.turno } : null,
+  };
+}
+
 /* ---------------- comandos ---------------- */
 
-function tratar(tipo, corpo) {
+async function tratar(tipo, corpo) {
   if (tipo === 2) {
     /* lote de ações: u8 por ambiente */
     const acoes = new Uint8Array(corpo.buffer, corpo.byteOffset, corpo.length);
     const res = [];
-    for (let i = 0; i < S.envs.length; i++) res.push(passo(i, acoes[i]));
+    for (let i = 0; i < S.envs.length; i++) {
+      if (!painel.observando(i)) { res.push(passo(i, acoes[i])); continue; }
+      /* a descrição tem de sair ANTES do step: depois dele `aEu`/`aIa` já são
+         os do turno seguinte (ou de outra batalha, se fechou episódio) */
+      const env = S.envs[i];
+      const desc = descrever(env, acoes[i]);
+      res.push(passo(i, acoes[i], (e, r, antes) =>
+        painel.publicar(retrato(i, e, desc, r, antes))));
+    }
+    await painel.freio();
     enviar(2, montarLote(res));
     return;
   }
@@ -259,6 +316,14 @@ function tratar(tipo, corpo) {
       const o = S.envs[0].reset(1);
       S.tamObs = o.obs.length;
       log(`${n} ambientes · obs ${S.tamObs} · chefe ${S.chefe.nome} · dif ${S.dificuldade}`);
+      if (m.painel) {
+        painel.iniciar(m.painel);
+        painel.metadados({
+          chefe: S.chefe.nome, cap: S.chefe.capJog, nEnvs: n,
+          envsPorRede: m.envsPorRede || 1,
+          dificuldade: S.dificuldade,
+        });
+      }
 
       enviar(1, {
         ok: true, tamObs: S.tamObs, nAcoes: N_ACOES, nEnvs: n,
@@ -345,6 +410,13 @@ function tratar(tipo, corpo) {
       enviar(2, montarLote(res));
       return;
     }
+    case "painel": {
+      /* o Python é quem sabe o placar e qual rede é a melhor; o servidor só
+         repassa. Chamado raro (uma vez por avaliação), não por passo. */
+      painel.metadados(m.meta || {});
+      enviar(1, { ok: true });
+      return;
+    }
     case "replay":
       enviar(1, replay(m.semente, m.acoes, m.dificuldade, m.env));
       return;
@@ -356,6 +428,13 @@ function tratar(tipo, corpo) {
   }
 }
 
-process.stdin.on("data", (c) => aoReceber(c, tratar));
+/* Fila serial: `tratar` agora é assíncrona (o freio do painel espera), e dois
+ * comandos em voo ao mesmo tempo intercalariam frames no stdout. O enquadramento
+ * em `aoReceber` continua síncrono, e as views de `corpo` seguem válidas porque
+ * `Buffer.concat` cria um buffer novo em vez de mutar o antigo. */
+let fila = Promise.resolve();
+process.stdin.on("data", (c) => aoReceber(c, (t, b) => {
+  fila = fila.then(() => tratar(t, b)).catch((e) => log("erro: " + (e && e.stack)));
+}));
 process.stdin.on("end", () => process.exit(0));
 log("pronto, aguardando init");

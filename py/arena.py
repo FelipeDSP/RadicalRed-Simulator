@@ -39,7 +39,8 @@ class Arena:
                  pocoes=10, pesos: dict | None = None, semente: int = 1,
                  time: str = "comoEsta", equipe: list | None = None, quieto: bool = False,
                  variante: int = 0, equipes: list | None = None, com_tms: bool = False,
-                 recompensa: str = "continua"):
+                 recompensa: str = "continua", painel: int | None = None,
+                 envs_por_rede: int = 1):
         self.n_envs = n_envs
         self.proc = subprocess.Popen(
             ["node", str(SERVIDOR)],
@@ -53,6 +54,11 @@ class Arena:
             "semente": semente, "time": time, "equipe": equipe,
             "variante": variante, "equipes": equipes, "comTMs": com_tms,
             "recompensa": recompensa,
+            # `painel` sobe um servidor HTTP no processo do Node. O freio (pausa e
+            # velocidade) mora lá porque este lado fica BLOQUEADO lendo a resposta
+            # de cada passo: atrasar a resposta desacelera o treino sem uma linha
+            # de mudança aqui.
+            "painel": painel, "envsPorRede": envs_por_rede,
         })
         if resp.get("erro"):
             raise RuntimeError(resp["erro"])
@@ -121,6 +127,18 @@ class Arena:
         tipo, corpo = self._ler()
         assert tipo == 2
         return self._desempacotar(corpo)
+
+    def painel(self, meta: dict) -> None:
+        """Manda o placar e quem é a melhor rede para o painel ao vivo.
+
+        Chamado uma vez por avaliação, não por passo: o servidor não tem como
+        saber qual rede controla qual fatia de ambientes nem quanto cada uma
+        venceu — isso só existe aqui.
+        """
+        try:
+            self._pedir({"cmd": "painel", "meta": meta})
+        except Exception:
+            pass          # painel é acessório; nunca derruba o treino
 
     def mudar_dificuldade(self, valor: float) -> dict:
         self.dificuldade = valor

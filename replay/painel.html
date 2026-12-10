@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena ao Vivo</title>
+<!--
+  painel.html — assistir a MELHOR rede jogando, ao vivo, com freio.
+
+  Serve-se de `js/painel.js` (no processo do servidor de ambientes). Só o
+  ambiente observado manda retrato: com centenas de redes rodando, desenhar
+  todas seria inútil e caro. O resto da população aparece no placar, em número.
+
+  SPRITES vêm do Pokémon Showdown (play.pokemonshowdown.com), indexados por nome
+  normalizado: "Electrode-Hisui" -> "electrodehisui". Isso faz o navegador buscar
+  imagem na internet; sem rede, cada caixa cai para o nome do Pokémon e o painel
+  continua inteiro. Nada do simulador depende disso.
+-->
+<style>
+  :root {
+    --fundo: #0e1116; --caixa: #161b22; --borda: #262d38;
+    --texto: #e6edf3; --fraco: #8b949e;
+    --meu: #3fb950; --inimigo: #f85149; --aviso: #d29922; --azul: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--fundo); color: var(--texto);
+    font: 14px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+    padding: 10px 16px; background: var(--caixa);
+    border-bottom: 1px solid var(--borda); position: sticky; top: 0; z-index: 10;
+  }
+  h1 { font-size: 15px; margin: 0 12px 0 0; font-weight: 600; letter-spacing: .2px; }
+  .pill {
+    font-size: 12px; padding: 2px 9px; border-radius: 999px;
+    background: #21262d; border: 1px solid var(--borda); color: var(--fraco);
+  }
+  .pill b { color: var(--texto); font-weight: 600; }
+  button {
+    font: inherit; font-size: 13px; padding: 5px 13px; border-radius: 6px;
+    border: 1px solid var(--borda); background: #21262d; color: var(--texto);
+    cursor: pointer;
+  }
+  button:hover { border-color: #3d444d; }
+  button.ativo { background: var(--aviso); border-color: var(--aviso); color: #1a1205; font-weight: 600; }
+  input[type=range] { width: 190px; accent-color: var(--azul); }
+  label { font-size: 12px; color: var(--fraco); display: flex; align-items: center; gap: 7px; }
+
+  main { display: grid; grid-template-columns: 1fr 330px; gap: 14px; padding: 14px 16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .caixa { background: var(--caixa); border: 1px solid var(--borda); border-radius: 10px; }
+  .caixa h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--fraco); margin: 0; padding: 9px 13px;
+    border-bottom: 1px solid var(--borda); font-weight: 600;
+  }
+
+  /* ---- campo de batalha ---- */
+  #campo {
+    position: relative; height: 330px; overflow: hidden;
+    background:
+      radial-gradient(ellipse 60% 34% at 72% 34%, #1d2a3a 0%, transparent 70%),
+      linear-gradient(#11161d 0%, #161d26 58%, #1b232e 100%);
+  }
+  .plataforma {
+    position: absolute; border-radius: 50%;
+    background: radial-gradient(ellipse at center, #2a3340 0%, #1b222c 62%, transparent 72%);
+  }
+  .plat-ini { width: 196px; height: 50px; right: 7%; top: 112px; }
+  .plat-meu { width: 240px; height: 58px; left: 6%; bottom: 36px; }
+  .lado { position: absolute; display: flex; flex-direction: column; align-items: center; }
+  .lado.ini { right: 13%; top: 46px; }
+  .lado.meu { left: 11%; bottom: 44px; }
+  .sprite {
+    image-rendering: pixelated; height: 112px; display: block;
+    filter: drop-shadow(0 7px 7px rgba(0,0,0,.55));
+    transition: transform .14s;
+  }
+  .lado.meu .sprite { height: 134px; }
+  .sprite.vazio {
+    display: flex; align-items: center; justify-content: center;
+    width: 112px; color: var(--fraco); font-size: 11px; text-align: center;
+    border: 1px dashed var(--borda); border-radius: 8px;
+  }
+  @keyframes tremer {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-7px); } 40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); } 80% { transform: translateX(3px); }
+  }
+  .batido { animation: tremer .32s; }
+  @keyframes cair { to { opacity: 0; transform: translateY(26px) scale(.86); } }
+  .desmaiado { animation: cair .5s forwards; }
+
+  /* ---- barras de HP ---- */
+  /* placas nos cantos OPOSTOS, como no jogo: a do adversário em cima à
+     esquerda, a sua embaixo à direita. Além de familiar, usa o espaço vazio que
+     sobrava no meio do campo. */
+  .placa {
+    position: absolute; min-width: 232px; background: #0d1117e8;
+    border: 1px solid var(--borda); border-radius: 8px; padding: 8px 11px;
+    backdrop-filter: blur(2px);
+  }
+  .p-ini { left: 4%; top: 16px; }
+  .p-meu { right: 4%; bottom: 18px; }
+  .placa .linha1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .placa .nome { font-weight: 600; font-size: 13px; }
+  .placa .nv { font-size: 11px; color: var(--fraco); }
+  .barra { height: 7px; background: #21262d; border-radius: 4px; overflow: hidden; margin-top: 5px; }
+  .barra > i { display: block; height: 100%; border-radius: 4px; transition: width .35s ease; }
+  .hpnum { font-size: 11px; color: var(--fraco); margin-top: 3px; }
+  .st {
+    font-size: 10px; text-transform: uppercase; padding: 1px 5px;
+    border-radius: 3px; background: var(--aviso); color: #1a1205; font-weight: 700;
+  }
+
+  /* ---- bancos ---- */
+  .rotulo {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .07em;
+    color: var(--fraco); padding: 8px 13px 0; border-top: 1px solid var(--borda);
+  }
+  .banco { display: flex; gap: 8px; padding: 7px 13px 11px; flex-wrap: wrap; }
+  .vaga {
+    width: 62px; text-align: center; font-size: 10px; color: var(--fraco);
+    opacity: .95; border-radius: 7px; padding: 3px; border: 1px solid transparent;
+  }
+  .vaga.ativo { border-color: var(--azul); background: #58a6ff14; color: var(--texto); }
+  .vaga.ko { opacity: .3; filter: grayscale(1); }
+  .vaga img { image-rendering: pixelated; width: 50px; height: 50px; object-fit: contain; display: block; margin: 0 auto; }
+  .vaga .mini { height: 4px; background: #21262d; border-radius: 3px; margin-top: 2px; }
+  .vaga .mini > i { display: block; height: 100%; border-radius: 3px; }
+
+  /* ---- log ---- */
+  #log { max-height: 290px; overflow-y: auto; padding: 4px 0; }
+  .jog { padding: 6px 13px; border-bottom: 1px solid #1c222b; }
+  .jog .cab { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+  .jog .acao { color: var(--azul); font-weight: 600; }
+  .jog .rec { font-variant-numeric: tabular-nums; color: var(--fraco); }
+  .jog .rec.pos { color: var(--meu); } .jog .rec.neg { color: var(--inimigo); }
+  .jog .mot { font-size: 12px; color: var(--fraco); margin-top: 2px; }
+  .jog.fim { background: #1f2a1c; }
+  .jog.fim.derrota { background: #2a1d1d; }
+
+  /* ---- placar ---- */
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 5px 10px; text-align: right; }
+  th { color: var(--fraco); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+  td:first-child, th:first-child { text-align: left; }
+  tr.melhor td { background: #58a6ff14; color: var(--texto); }
+  tr.obs td:first-child::before { content: "▶ "; color: var(--azul); }
+  .vazio-msg { padding: 14px 13px; color: var(--fraco); font-size: 12px; }
+  code { background: #21262d; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Arena ao Vivo</h1>
+  <button id="bPausa">⏸ Pausar</button>
+  <label>velocidade
+    <input type="range" id="vel" min="0" max="12" step="1" value="0">
+    <span id="velTxt" class="pill" style="min-width:96px;text-align:center">sem freio</span>
+  </label>
+  <span class="pill">chefe <b id="mChefe">—</b></span>
+  <span class="pill">dificuldade <b id="mDif">—</b></span>
+  <span class="pill">assistindo rede <b id="mRede">—</b> <span id="mSeguir"></span></span>
+  <span class="pill" id="mConx" style="margin-left:auto">conectando…</span>
+</header>
+
+<main>
+  <div>
+    <div class="caixa">
+      <h2>Batalha — turno <span id="mTurno">—</span></h2>
+      <div id="campo">
+        <div class="plataforma plat-ini"></div>
+        <div class="plataforma plat-meu"></div>
+        <div class="placa p-ini" id="placaIni"></div>
+        <div class="placa p-meu" id="placaMeu"></div>
+        <div class="lado ini"><div id="spIni"></div></div>
+        <div class="lado meu"><div id="spMeu"></div></div>
+      </div>
+      <div class="rotulo">time do chefe</div>
+      <div class="banco" id="bancoIni"></div>
+      <div class="rotulo">seu time — o build desta rede</div>
+      <div class="banco" id="bancoMeu"></div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:14px">
+    <div class="caixa">
+      <h2>O que a rede fez</h2>
+      <div id="log"><div class="vazio-msg">aguardando a primeira jogada…</div></div>
+    </div>
+    <div class="caixa">
+      <h2>População — dificuldade cheia</h2>
+      <div id="placar"><div class="vazio-msg">o placar aparece na próxima avaliação.</div></div>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+/* ---------- sprites ---------- */
+/* Nome do arquivo no Showdown. MEDIDO, não suposto — a primeira versão disto
+   errava todas as formas:
+     Quaquaval            -> quaquaval            (200)
+     Raichu-Alola         -> raichualola  404  |  raichu-alola        (200)
+     Urshifu-Rapid-Strike -> urshifu-rapidstrike  (200)
+     Electrode-Hisui      -> electrode-hisui      (200)
+     Ampharos-Mega        -> ampharos-mega        (200)
+   Ou seja: a espécie base perde tudo que não é letra/dígito, e a FORMA entra
+   depois de um hífen, ela própria sem hífens internos. Casos como "Nidoran-F",
+   em que a forma é colada, caem na segunda tentativa da cascata. */
+const so = (x) => (x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const BASE = "https://play.pokemonshowdown.com/sprites";
+
+function nomesArquivo(nome) {
+  const partes = (nome || "").split("-");
+  const base = so(partes[0]);
+  if (partes.length === 1) return [base];
+  const forma = so(partes.slice(1).join(""));
+  return [`${base}-${forma}`, `${base}${forma}`];   /* com hífen primeiro */
+}
+
+function fontes(nome, costas) {
+  const out = [];
+  for (const s of nomesArquivo(nome)) {
+    if (costas) out.push(`${BASE}/ani-back/${s}.gif`, `${BASE}/gen5-back/${s}.png`);
+    else out.push(`${BASE}/ani/${s}.gif`, `${BASE}/gen5/${s}.png`);
+  }
+  /* último recurso: a forma base, que quase sempre existe e já diz o bicho */
+  const b = so((nome || "").split("-")[0]);
+  out.push(costas ? `${BASE}/gen5-back/${b}.png` : `${BASE}/gen5/${b}.png`);
+  return out;
+}
+
+/* Troca de fonte em cascata e, se nenhuma servir, mostra o nome. Fica guardado
+   para não repetir requisição perdida a cada turno. */
+const ruins = new Set();
+function imagem(nome, costas, classe) {
+  const lista = fontes(nome, costas).filter((u) => !ruins.has(u));
+  const img = document.createElement("img");
+  img.className = "sprite " + (classe || "");
+  img.alt = nome || "";
+  let k = 0;
+  const tenta = () => {
+    if (k >= lista.length) {
+      const d = document.createElement("div");
+      d.className = "sprite vazio " + (classe || "");
+      d.textContent = nome || "?";
+      img.replaceWith(d);
+      return;
+    }
+    img.src = lista[k++];
+  };
+  img.onerror = () => { ruins.add(img.src); tenta(); };
+  tenta();
+  return img;
+}
+
+function miniatura(nome) {
+  const img = document.createElement("img");
+  const lista = fontes(nome, false);
+  let k = 0;
+  img.alt = "";
+  img.onerror = () => { if (k < lista.length) img.src = lista[k++]; else img.remove(); };
+  img.src = lista[k++];
+  return img;
+}
+
+/* ---------- desenho ---------- */
+const $ = (id) => document.getElementById(id);
+const cor = (pct) => (pct > 0.5 ? "var(--meu)" : pct > 0.2 ? "var(--aviso)" : "var(--inimigo)");
+const hpAnt = new Map();
+
+function placa(el, m) {
+  if (!m) { el.innerHTML = ""; return; }
+  el.innerHTML = "";
+  const l1 = document.createElement("div");
+  l1.className = "linha1";
+  const nm = document.createElement("span");
+  nm.className = "nome"; nm.textContent = m.nome;
+  const dir = document.createElement("span");
+  dir.className = "nv";
+  dir.textContent = "nv" + m.nivel;
+  l1.append(nm, dir);
+  if (m.status) {
+    const st = document.createElement("span");
+    st.className = "st"; st.textContent = m.status;
+    dir.before(st);
+  }
+  const b = document.createElement("div");
+  b.className = "barra";
+  const i = document.createElement("i");
+  i.style.width = (100 * m.pct).toFixed(1) + "%";
+  i.style.background = cor(m.pct);
+  b.append(i);
+  const n = document.createElement("div");
+  n.className = "hpnum";
+  n.textContent = `${m.hp} / ${m.maxhp} HP`;
+  el.append(l1, b, n);
+}
+
+function banco(el, time, lado) {
+  el.innerHTML = "";
+  for (const m of time) {
+    const d = document.createElement("div");
+    d.className = "vaga" + (m.ativo ? " ativo" : "") + (m.hp <= 0 ? " ko" : "");
+    d.append(miniatura(m.nome));
+    const t = document.createElement("div");
+    t.textContent = m.nome.length > 11 ? m.nome.slice(0, 10) + "…" : m.nome;
+    t.title = m.nome + " nv" + m.nivel +
+      (m.golpes && m.golpes.length ? " — " + m.golpes.map((g) => g.n).join(", ") : "");
+    const mini = document.createElement("div");
+    mini.className = "mini";
+    const mi = document.createElement("i");
+    mi.style.width = (100 * m.pct).toFixed(1) + "%";
+    mi.style.background = lado === "meu" ? cor(m.pct) : "var(--inimigo)";
+    mini.append(mi);
+    d.append(t, mini);
+    el.append(d);
+  }
+}
+
+function ativo(time) { return time.find((m) => m.ativo) || time.find((m) => m.hp > 0) || time[0]; }
+
+function trocarSprite(hosp, m, costas, chave) {
+  const atual = hosp.firstChild;
+  const nomeAtual = atual && (atual.alt || atual.textContent);
+  if (!m) { hosp.innerHTML = ""; return; }
+  if (nomeAtual !== m.nome) {
+    hosp.innerHTML = "";
+    hosp.append(imagem(m.nome, costas));
+    hpAnt.delete(chave);
+  }
+  const el = hosp.firstChild;
+  if (!el) return;
+  const antes = hpAnt.get(chave);
+  if (antes != null && m.hp < antes) {
+    el.classList.remove("batido");
+    void el.offsetWidth;                /* reinicia a animação */
+    el.classList.add("batido");
+  }
+  if (m.hp <= 0) el.classList.add("desmaiado"); else el.classList.remove("desmaiado");
+  hpAnt.set(chave, m.hp);
+}
+
+let nLog = 0;
+function desenhar(s) {
+  $("mTurno").textContent = s.turno ?? "—";
+  $("mRede").textContent = s.rede;
+  $("mDif").textContent = (s.dificuldade ?? 1).toFixed(2);
+
+  const aMeu = ativo(s.meu), aIni = ativo(s.chefe);
+  placa($("placaMeu"), aMeu); placa($("placaIni"), aIni);
+  trocarSprite($("spMeu"), aMeu, true, "meu");
+  trocarSprite($("spIni"), aIni, false, "ini");
+  banco($("bancoMeu"), s.meu, "meu");
+  banco($("bancoIni"), s.chefe, "ini");
+
+  const log = $("log");
+  if (!nLog) log.innerHTML = "";
+  const d = document.createElement("div");
+  d.className = "jog" + (s.fim ? " fim" + (s.fim.res === "vitoria" ? "" : " derrota") : "");
+  const cab = document.createElement("div");
+  cab.className = "cab";
+  const a = document.createElement("span");
+  a.className = "acao"; a.textContent = s.acao;
+  const r = document.createElement("span");
+  r.className = "rec " + (s.recompensa > 0 ? "pos" : s.recompensa < 0 ? "neg" : "");
+  r.textContent = (s.recompensa > 0 ? "+" : "") + s.recompensa.toFixed(3);
+  cab.append(a, r);
+  d.append(cab);
+  for (const l of s.motor || []) {
+    const m = document.createElement("div");
+    m.className = "mot"; m.textContent = l;
+    d.append(m);
+  }
+  if (s.fim) {
+    const f = document.createElement("div");
+    f.className = "mot";
+    f.innerHTML = `<b>${s.fim.res.toUpperCase()}</b> em ${s.fim.turno} turnos · retorno ${s.retorno}`;
+    d.append(f);
+  }
+  log.prepend(d);
+  nLog++;
+  while (log.children.length > 60) log.lastChild.remove();
+}
+
+function desenharPlacar(meta) {
+  $("mChefe").textContent = meta.chefe || "—";
+  if (meta.envsPorRede) $("mSeguir").textContent = meta.seguirMelhor === false ? "" : "(melhor)";
+  const alvo = $("placar");
+  const r = meta.placar;
+  if (!r || !r.length) return;
+  const t = document.createElement("table");
+  t.innerHTML = "<thead><tr><th>rede</th><th>vitória</th><th>KO</th><th>dano</th><th>ger</th></tr></thead>";
+  const tb = document.createElement("tbody");
+  r.forEach((x, k) => {
+    const tr = document.createElement("tr");
+    if (k === 0) tr.className = "melhor";
+    if (x.idx === (meta.envObs != null && meta.envsPorRede
+                   ? Math.floor(meta.envObs / meta.envsPorRede) : -1)) tr.className += " obs";
+    tr.innerHTML = `<td>#${x.idx}</td><td>${(100 * x.vitoria).toFixed(1)}%</td>`
+      + `<td>${x.kos.toFixed(2)}</td><td>${(100 * x.dano).toFixed(0)}%</td><td>${x.geracao}</td>`;
+    tr.onclick = () => mandar({ envObs: x.idx * (meta.envsPorRede || 1) });
+    tr.style.cursor = "pointer";
+    tb.append(tr);
+  });
+  t.append(tb);
+  alvo.innerHTML = "";
+  alvo.append(t);
+}
+
+/* ---------- controles ---------- */
+/* O freio é no SERVIDOR: ele atrasa a resposta ao treinador, que fica bloqueado
+   esperando. Então desacelerar aqui desacelera o treino de verdade — é o que ele
+   pediu, e é por isso que "sem freio" é o padrão. */
+const ESCALA = [0, 40, 80, 130, 200, 300, 450, 650, 900, 1200, 1600, 2200, 3000];
+let estado = { pausado: false, msPorPasso: 0 };
+
+async function mandar(m) {
+  try {
+    const r = await fetch("/controle", { method: "POST", body: JSON.stringify(m) });
+    estado = await r.json();
+    pintarControles();
+  } catch (e) { /* servidor caiu; o SSE avisa */ }
+}
+
+function pintarControles() {
+  $("bPausa").textContent = estado.pausado ? "▶ Retomar" : "⏸ Pausar";
+  $("bPausa").className = estado.pausado ? "ativo" : "";
+  const ms = estado.msPorPasso;
+  $("velTxt").textContent = ms === 0 ? "sem freio" : `${ms} ms/jogada`;
+  const k = ESCALA.indexOf(ms);
+  if (k >= 0) $("vel").value = k;
+}
+
+$("bPausa").onclick = () => mandar({ pausado: !estado.pausado });
+$("vel").oninput = (e) => {
+  const ms = ESCALA[+e.target.value] ?? 0;
+  $("velTxt").textContent = ms === 0 ? "sem freio" : `${ms} ms/jogada`;
+};
+$("vel").onchange = (e) => mandar({ msPorPasso: ESCALA[+e.target.value] ?? 0 });
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && e.target.tagName !== "INPUT") {
+    e.preventDefault(); mandar({ pausado: !estado.pausado });
+  }
+});
+
+/* ---------- fluxo ---------- */
+let es;
+function conectar() {
+  es = new EventSource("/eventos");
+  es.onopen = () => { $("mConx").textContent = "ao vivo"; $("mConx").style.color = "var(--meu)"; };
+  es.onerror = () => { $("mConx").textContent = "reconectando…"; $("mConx").style.color = "var(--aviso)"; };
+  es.addEventListener("estado", (e) => desenhar(JSON.parse(e.data)));
+  es.addEventListener("meta", (e) => {
+    const m = JSON.parse(e.data);
+    if (m.controle) { estado = m.controle; pintarControles(); }
+    desenharPlacar(m);
+  });
+  es.addEventListener("controle", (e) => { estado = JSON.parse(e.data); pintarControles(); });
+}
+conectar();
+pintarControles();
+</script>
+</body>
+</html>

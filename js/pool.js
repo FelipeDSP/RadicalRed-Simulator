@@ -20,6 +20,32 @@ const { MOTOR } = require("./dados.js");
 const G = require(path.join(MOTOR, "golpes.js"));
 
 /**
+ * O nível com que TODO Pokémon entra: o do seu Pokémon de MAIOR nível.
+ *
+ * Pedido dele, e é a leitura certa do que ele tem em mãos. Os da caixa entram
+ * no mesmo nível porque é o que aconteceria de verdade — ele treinaria o que
+ * escolhesse até o nível em que já joga. (O nível de quem está na caixa não é
+ * calculável do save: o boxmon guarda só exp, e o `rr-core.json` não traz a
+ * taxa de crescimento da espécie. Ver `save.js`, GAP CONHECIDO.)
+ *
+ * NÃO é o `capJog` do chefe, que era o padrão antes. Os dois coincidem quando
+ * ele está em dia com o cap — contra o Surge, 36 e 36 — mas divergem nos
+ * outros: contra o Brock o cap é 16, e medir a party dele em 16 responderia
+ * uma pergunta que ninguém fez; contra a Erika o cap é 44, nível que ele ainda
+ * não tem, e o número sairia otimista.
+ *
+ * Atenção ao ler o resultado: isto NÃO aplica o limite de nível do Hardcore.
+ * Contra um chefe já passado, a simulação roda acima do cap daquele ginásio.
+ */
+function nivelDoJogador(save) {
+  let n = 0;
+  for (const k of save.todos || []) {
+    if (k.onde === "party" && k.lv > n) n = k.lv;
+  }
+  return n || 0;
+}
+
+/**
  * Pool de escolhas para o chefe/estágio dados.
  * @returns {{ mons: Array, nivel: number }}
  *   mons: [{ sp, nome, bst, tipos, golpes: [ids], origem }]
@@ -27,7 +53,7 @@ const G = require(path.join(MOTOR, "golpes.js"));
 function montarPool(save, dados, chefe, B, opts = {}) {
   const { core, otim } = dados;
   const SP = core.species;
-  const nivel = opts.nivel || chefe.capJog;
+  const nivel = opts.nivel || nivelDoJogador(save) || chefe.capJog;
   const estagio = opts.estagio != null ? opts.estagio : chefe.estagio;
   const itensOk = otim.disp.acesso.pedrasOk(estagio);
   const nome = (sp) => { const s = SP[sp]; return (s && (s.k || s.n)) || `?${sp}`; };
