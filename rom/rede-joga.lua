@@ -124,6 +124,7 @@ end
 local POCOES = 10
 
 local turno = 0
+local assinaturaTurno = ""   -- última situação que contou como turno novo
 local seq = 0
 local aguardando = false
 local ultimaAcao = nil
@@ -197,7 +198,9 @@ end
 local K = C.GBA_KEY
 local fila = {}            -- lista de teclas a apertar, em ordem
 local faseTecla = 0
-local autoLigado = false
+-- LIGADO por padrão: é o que se quer ao carregar o script. `rede_auto(false)`
+-- devolve o controle a você.
+local autoLigado = true
 
 local function enfileirar(...)
   for _, t in ipairs({ ... }) do fila[#fila + 1] = t end
@@ -273,6 +276,7 @@ local function aoFrame()
   if not emLuta then
     emLuta = true
     turno = 0
+    assinaturaTurno = ""
     roster = { [0] = {}, [1] = {} }
     cooldown = {}; espAtiva = {}
     console:log("[rede] batalha detectada")
@@ -295,7 +299,16 @@ local function aoFrame()
   if a == assinaturaAnt then parado = parado + 1 else parado = 0; assinaturaAnt = a; aguardando = false end
 
   if parado == 40 and not aguardando then
-    turno = turno + 1
+    -- O turno só avança quando a situação MUDOU.
+    --
+    -- Antes ele subia a cada pergunta, e em modo conselho a mesma situação é
+    -- perguntada várias vezes enquanto você pensa — 28 perguntas para 12 turnos
+    -- reais. Como a observação carrega `turno/50`, a rede decidia achando que
+    -- a luta estava muito mais adiantada do que está.
+    if a ~= assinaturaTurno then
+      turno = turno + 1
+      assinaturaTurno = a
+    end
     if escreverPedido() then aguardando = true end
     for s = 0, 1 do if (cooldown[s] or 0) > 0 then cooldown[s] = cooldown[s] - 1 end end
   end
@@ -341,5 +354,6 @@ if _G.RR_CB_REDE then
   pcall(function() callbacks:remove(_G.RR_CB_REDE) end)
 end
 _G.RR_CB_REDE = callbacks:add("frame", aoFrame)
-console:log("[rede] carregado. Suba o servidor:  node js/servidor-mgba.js")
-console:log("[rede] entre na luta; quando o menu parar, o conselho aparece aqui.")
+console:log("[rede] carregado. AUTOMÁTICO LIGADO — não toque no controle.")
+console:log("[rede] rede_auto(false) devolve o controle a você.")
+console:log("[rede] entre na luta; o servidor Node já deve estar rodando.")
