@@ -66,8 +66,24 @@ instruções cada, tomando caminhos diferentes conforme o golpe.
 
 ## Próximo passo
 
-Montar o **estado global** que os scripts leem e o `Cenario` ainda não monta:
-clima, `gBattleTypeFlags`, `gCurrentMove`, histórico de golpes usados.
+**Tirar uma foto da RAM e rodar a IA sobre ela.** Montar o estado à mão bateu
+num muro: os scripts leem dezenas de campos de `gBattleStruct` (bloco apontado
+por `0x0203E038`) — medido, 96 leituras só em `+0x004` e 95 em `+0x1A7` numa
+única decisão. Reconstruir campo a campo levaria meses, e cada campo errado
+produz erro silencioso.
+
+Ferramentas prontas, falta rodar:
+
+1. No mGBA, numa batalha de chefe:
+   `dofile(".../rom/despejar-ram.lua")` e jogar um turno
+2. `python rom/ia_foto.py` — carrega a foto e roda os três scripts sobre ela
+
+A foto guarda também as notas que a ROM atribuiu naquele instante, então o teste
+é fechado: mesmo estado, mesmo código, resposta conhecida. Se bater, a IA do
+simulador deixa de ser imitação.
+
+Descartado antes de chegar aqui: `gBattleTypeFlags` (testado 0x08, 0x0C e 0),
+`gCurrentMove`, e o banco atacante (0 e 1).
 
 A pista que sobrou depois de descartar tudo o mais: **ponteiro nulo gera erro e
 o resolvedor conserta sozinho; um global que existe e está ZERADO não gera erro
