@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replay do Arena</title>
+<style>
+  :root {
+    --fundo: #f6f7f9; --papel: #fff; --borda: #dfe3e8; --texto: #16181d;
+    --fraco: #646c78; --acento: #1763c9; --bom: #108a52; --ruim: #c0392b;
+    --barra: #e6e9ee; --meu: #1763c9; --dele: #c0392b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-tema="claro"]) {
+      --fundo: #14161a; --papel: #1c1f25; --borda: #2d323b; --texto: #e8eaed;
+      --fraco: #99a1ad; --acento: #5a9cf8; --bom: #35c07c; --ruim: #f0695a;
+      --barra: #2a2f38;
+    }
+  }
+  :root[data-tema="escuro"] {
+    --fundo: #14161a; --papel: #1c1f25; --borda: #2d323b; --texto: #e8eaed;
+    --fraco: #99a1ad; --acento: #5a9cf8; --bom: #35c07c; --ruim: #f0695a;
+    --barra: #2a2f38;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--fundo); color: var(--texto);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 24px 16px 64px;
+  }
+  .env { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--fraco); font-size: 13px; margin-bottom: 20px; }
+  .solta {
+    border: 1.5px dashed var(--borda); border-radius: 10px; padding: 22px;
+    text-align: center; color: var(--fraco); background: var(--papel); cursor: pointer;
+  }
+  .solta.sobre { border-color: var(--acento); color: var(--acento); }
+  .cartao {
+    background: var(--papel); border: 1px solid var(--borda); border-radius: 10px;
+    padding: 16px; margin: 14px 0;
+  }
+  .times { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 680px) { .times { grid-template-columns: 1fr; } }
+  .rot { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--fraco); margin-bottom: 8px; }
+  .mon { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 13px; }
+  .mon .n { flex: 0 0 118px; }
+  .mon .bar { flex: 1; height: 7px; background: var(--barra); border-radius: 4px; overflow: hidden; }
+  .mon .bar i { display: block; height: 100%; border-radius: 4px; }
+  .mon .pc { flex: 0 0 42px; text-align: right; color: var(--fraco); font-variant-numeric: tabular-nums; }
+  .mon.morto .n { text-decoration: line-through; opacity: .5; }
+  .passo { border-top: 1px solid var(--borda); padding: 9px 0; }
+  .passo:first-child { border-top: 0; }
+  .cab { display: flex; gap: 10px; align-items: baseline; }
+  .cab .a { font-weight: 600; font-size: 14px; }
+  .cab .r { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .r.pos { color: var(--bom); } .r.neg { color: var(--ruim); }
+  .linhas { margin: 5px 0 0 0; padding: 0; list-style: none; }
+  .linhas li {
+    font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--fraco); padding-left: 12px; border-left: 2px solid var(--borda);
+  }
+  .res { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .res.vitoria { background: color-mix(in srgb, var(--bom) 16%, transparent); color: var(--bom); }
+  .res.derrota { background: color-mix(in srgb, var(--ruim) 16%, transparent); color: var(--ruim); }
+  .res.empate, .res.incompleto { background: var(--barra); color: var(--fraco); }
+  .aviso {
+    background: color-mix(in srgb, var(--ruim) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ruim) 35%, transparent);
+    color: var(--texto); border-radius: 8px; padding: 12px 14px; font-size: 13.5px; margin: 14px 0;
+  }
+  svg { display: block; width: 100%; height: auto; }
+  .leg { display: flex; gap: 16px; font-size: 12px; color: var(--fraco); margin-top: 6px; flex-wrap: wrap; }
+  .leg b { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { text-align: left; padding: 4px 8px 4px 0; }
+  th { color: var(--fraco); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+</style>
+</head>
+<body>
+<div class="env">
+  <h1>Replay do Arena</h1>
+  <div class="sub">Solte aqui um <code>melhor.json</code>, um <code>suspeita-*.json</code> ou o <code>log.csv</code> de uma corrida em <code>rl-arena/corridas/</code>.</div>
+
+  <div class="solta" id="solta">
+    arraste o arquivo, ou clique para escolher
+    <input type="file" id="arq" accept=".json,.csv" hidden multiple>
+  </div>
+
+  <div id="saida"></div>
+</div>
+
+<script>
+const solta = document.getElementById("solta");
+const arq = document.getElementById("arq");
+const saida = document.getElementById("saida");
+
+solta.onclick = () => arq.click();
+solta.ondragover = (e) => { e.preventDefault(); solta.classList.add("sobre"); };
+solta.ondragleave = () => solta.classList.remove("sobre");
+solta.ondrop = (e) => {
+  e.preventDefault(); solta.classList.remove("sobre");
+  carregar([...e.dataTransfer.files]);
+};
+arq.onchange = () => carregar([...arq.files]);
+
+function carregar(arquivos) {
+  saida.innerHTML = "";
+  for (const f of arquivos) {
+    const leitor = new FileReader();
+    leitor.onload = () => {
+      try {
+        if (f.name.endsWith(".csv")) desenharCurva(f.name, leitor.result);
+        else desenharReplay(f.name, JSON.parse(leitor.result));
+      } catch (err) {
+        saida.insertAdjacentHTML("beforeend",
+          `<div class="aviso"><b>${esc(f.name)}</b>: não deu para ler — ${esc(err.message)}</div>`);
+      }
+    };
+    leitor.readAsText(f, "utf-8");
+  }
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ---------------- replay de batalha ---------------- */
+
+function linhaMon(m, cor) {
+  const pc = m.maxhp ? Math.round(100 * m.hp / m.maxhp) : 0;
+  return `<div class="mon ${m.hp <= 0 ? "morto" : ""}">
+    <span class="n">${esc(m.nome)} <span style="color:var(--fraco)">nv${m.nivel}</span></span>
+    <span class="bar"><i style="width:${pc}%;background:${cor}"></i></span>
+    <span class="pc">${pc}%</span>
+  </div>`;
+}
+
+function desenharReplay(nome, dados) {
+  const suspeita = dados.salto !== undefined;
+  const r = dados.replay || dados;
+  if (!r.passos) throw new Error("não parece um replay (sem campo `passos`)");
+
+  let html = `<div class="cartao">`;
+  if (suspeita) {
+    html += `<div class="aviso"><b>Marcado como suspeita de exploit.</b> O retorno médio
+      saltou ${dados.salto > 0 ? "+" : ""}${dados.salto.toFixed(2)} de uma atualização para a
+      outra (de ${dados.antes.toFixed(2)} para ${dados.depois.toFixed(2)}). Salto em degrau é o
+      sintoma de ter achado um furo no motor, não uma estratégia. Leia a linha abaixo e julgue:
+      se alguma jogada só funciona por causa de um erro de mecânica, o número não vale.</div>`;
+  }
+  html += `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <span class="res ${esc(r.res)}">${esc(r.res)}</span>
+      <span style="color:var(--fraco);font-size:13px">${r.turnos} turnos · semente ${r.semente} · ${esc(nome)}</span>
+    </div>`;
+  if (dados.nota) {
+    const n = dados.nota;
+    html += `<div class="sub" style="margin:10px 0 0">dificuldade ${n.dificuldade} ·
+      ${n.kos} KOs no chefe · ${Math.round(100 * n.dano)}% do HP dele tirado</div>`;
+  }
+  html += `</div>`;
+
+  html += `<div class="times">
+    <div class="cartao"><div class="rot">seu time (ao fim da luta)</div>
+      ${(r.meuTime || []).map((m) => linhaMon(m, "var(--meu)")).join("")}</div>
+    <div class="cartao"><div class="rot">time do chefe (ao fim da luta)</div>
+      ${(r.timeChefe || []).map((m) => linhaMon(m, "var(--dele)")).join("")}</div>
+  </div>`;
+
+  html += `<div class="cartao"><div class="rot">linha de jogo, turno a turno</div>`;
+  for (const p of r.passos) {
+    const cls = p.recompensa > 0.001 ? "pos" : (p.recompensa < -0.001 ? "neg" : "");
+    html += `<div class="passo">
+      <div class="cab"><span class="a">${esc(p.acao)}</span>
+      <span class="r ${cls}">${p.recompensa > 0 ? "+" : ""}${p.recompensa.toFixed(3)}</span></div>
+      ${p.motor && p.motor.length ? `<ul class="linhas">${p.motor.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+    </div>`;
+  }
+  html += `</div>`;
+  saida.insertAdjacentHTML("beforeend", html);
+}
+
+/* ---------------- curva de treino ---------------- */
+
+function desenharCurva(nome, texto) {
+  const linhas = texto.trim().split(/\r?\n/);
+  const cab = linhas[0].split(",");
+  const col = (k) => cab.indexOf(k);
+  const dados = linhas.slice(1).map((l) => l.split(",").map(Number));
+  if (!dados.length) throw new Error("csv vazio");
+
+  const series = [
+    { k: "taxa_vitoria", rot: "taxa de vitória", cor: "var(--bom)", esc: 1 },
+    { k: "dano_medio", rot: "dano no chefe", cor: "var(--acento)", esc: 1 },
+    { k: "kos_medio", rot: "KOs no chefe", cor: "#9b59b6", esc: 6 },
+    { k: "dificuldade", rot: "dificuldade", cor: "var(--fraco)", esc: 1 },
+  ].filter((s) => col(s.k) >= 0);
+
+  const L = 52, R = 14, T = 12, B = 34, W = 900, H = 300;
+  const px = (i) => L + (W - L - R) * (dados.length < 2 ? 0 : i / (dados.length - 1));
+  const py = (v) => T + (H - T - B) * (1 - Math.max(0, Math.min(1, v)));
+  const cp = col("passos");
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="curva de treino">`;
+  for (let g = 0; g <= 4; g++) {
+    const y = py(g / 4);
+    svg += `<line x1="${L}" y1="${y}" x2="${W - R}" y2="${y}" stroke="var(--borda)" stroke-width="1"/>
+      <text x="${L - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--fraco)">${(100 * g / 4).toFixed(0)}%</text>`;
+  }
+  for (const s of series) {
+    const c = col(s.k);
+    const d = dados.map((r, i) => `${i ? "L" : "M"}${px(i).toFixed(1)},${py(r[c] / s.esc).toFixed(1)}`).join("");
+    svg += `<path d="${d}" fill="none" stroke="${s.cor}" stroke-width="${s.k === "dificuldade" ? 1.2 : 2}"
+      ${s.k === "dificuldade" ? 'stroke-dasharray="4 3"' : ""} stroke-linejoin="round"/>`;
+  }
+  if (cp >= 0) {
+    for (const i of [0, Math.floor(dados.length / 2), dados.length - 1]) {
+      svg += `<text x="${px(i)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="var(--fraco)">
+        ${(dados[i][cp] / 1e6).toFixed(2)}M</text>`;
+    }
+  }
+  svg += `</svg>`;
+
+  const u = dados[dados.length - 1];
+  const linhaRes = (k, fmt) => col(k) >= 0 ? fmt(u[col(k)]) : "—";
+  saida.insertAdjacentHTML("beforeend", `<div class="cartao">
+    <div class="rot">${esc(nome)} — ${dados.length} atualizações, ${linhaRes("passos", (v) => (v / 1e6).toFixed(2) + "M")} passos</div>
+    ${svg}
+    <div class="leg">${series.map((s) => `<span><b style="background:${s.cor}"></b>${s.rot}${s.esc !== 1 ? ` (÷${s.esc})` : ""}</span>`).join("")}</div>
+    <table style="margin-top:14px"><tr><th>último</th><th>vitória</th><th>dano</th><th>KOs</th><th>turnos</th><th>dificuldade</th></tr>
+      <tr><td style="color:var(--fraco)">${linhaRes("atualizacao", (v) => "#" + v)}</td>
+      <td>${linhaRes("taxa_vitoria", (v) => (100 * v).toFixed(1) + "%")}</td>
+      <td>${linhaRes("dano_medio", (v) => (100 * v).toFixed(1) + "%")}</td>
+      <td>${linhaRes("kos_medio", (v) => v.toFixed(2) + "/6")}</td>
+      <td>${linhaRes("turnos_medio", (v) => v.toFixed(1))}</td>
+      <td>${linhaRes("dificuldade", (v) => v.toFixed(2))}</td></tr></table>
+  </div>`);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# ROM e save: a ROM é material com direito autoral e o save é dado pessoal da run.
+# Este repositório é público — nenhum dos dois sobe. O código acha o save pelo
+# nome; ponha o seu na raiz (ou passe --save) e ele roda.
+*.gba
+*.sav
+
+# ambiente e artefatos de treino (regeneráveis, centenas de MB)
+.venv/
+corridas/
+__pycache__/
+*.pyc
+*.pt
+node_modules/

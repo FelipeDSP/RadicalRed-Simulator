@@ -1,0 +1,199 @@
+/* pool.js — o que cada rede pode escolher: Pokémon e golpes.
+ *
+ * O pedido: cada rede monta o próprio time, tirando de quem o jogador POSSUI
+ * (party + caixas), podendo trocar livremente, e escolhendo golpes entre os que
+ * aquele Pokémon aprende POR NÍVEL — ele desbloqueou o Move Reminder, então
+ * qualquer golpe de nível já aprendível está disponível.
+ *
+ * Por que só golpe de nível e não TM: foi o que ele descreveu. TM depende de ter
+ * a TM na bolsa, o que é outra restrição e eu não sei o estado dela. `comTMs`
+ * liga as TMs/tutores quando/se isso for confirmado — mas o padrão é o que ele
+ * disse ter.
+ *
+ * Nada aqui inventa disponibilidade: a espécie vem do .sav, a evolução vem do
+ * `linhaAlcancavel` do motor (respeitando pedras liberadas no estágio) e os
+ * golpes vêm do campo `lm` da própria espécie, filtrado pelo nível.
+ */
+const path = require("path");
+const { formaFinal } = require("./time.js");
+const { MOTOR } = require("./dados.js");
+const G = require(path.join(MOTOR, "golpes.js"));
+
+/**
+ * Pool de escolhas para o chefe/estágio dados.
+ * @returns {{ mons: Array, nivel: number }}
+ *   mons: [{ sp, nome, bst, tipos, golpes: [ids], origem }]
+ */
+function montarPool(save, dados, chefe, B, opts = {}) {
+  const { core, otim } = dados;
+  const SP = core.species;
+  const nivel = opts.nivel || chefe.capJog;
+  const estagio = opts.estagio != null ? opts.estagio : chefe.estagio;
+  const itensOk = otim.disp.acesso.pedrasOk(estagio);
+  const nome = (sp) => { const s = SP[sp]; return (s && (s.k || s.n)) || `?${sp}`; };
+
+  /* dedup pela forma FINAL: o Totodile da caixa e um Feraligatr do time são a
+   * mesma peça de time, e oferecer os dois à rede só gastaria espaço de busca */
+  const vistos = new Map();
+  for (const k of save.todos) {
+    const fid = formaFinal(otim.disp, SP, k.sp, nivel, itensOk);
+    if (!SP[fid]) continue;
+    const ant = vistos.get(fid);
+    if (ant && ant.origem === "party") continue;
+    vistos.set(fid, { sp: fid, origem: k.onde, iv: k.iv, nat: k.nat });
+  }
+
+  const mons = [];
+  for (const v of vistos.values()) {
+    const s = SP[v.sp];
+    /* golpes que a espécie aprende por nível até o nível de uso */
+    const porNivel = [...new Set((s.lm || [])
+      .filter(([, lv]) => lv <= nivel)
+      .map(([mv]) => mv))];
+    let golpes = porNivel;
+    if (opts.comTMs) {
+      const extra = otim.poolGolpes(v.sp, nivel, estagio, false) || [];
+      golpes = [...new Set([...porNivel, ...extra])];
+    }
+    /* o motor remove do pool do time o que não sabe executar; manter um golpe
+     * que viraria no-op só daria à rede uma ação inútil para aprender a evitar */
+    golpes = golpes.filter((mv) => {
+      const m = core.moves[mv];
+      if (!m) return false;
+      return G.suportado({ ...m, pp: m.pp, id: mv });
+    });
+    if (!golpes.length) continue;
+    mons.push({
+      sp: v.sp, nome: nome(v.sp), origem: v.origem,
+      bst: s.s.reduce((a, b) => a + b, 0), tipos: s.t,
+      golpes,
+      iv: v.iv.every((x) => x === 31) ? v.iv : [31, 31, 31, 31, 31, 31],
+      nat: v.nat,
+    });
+  }
+  mons.sort((a, b) => b.bst - a.bst);
+  return { mons, nivel, estagio };
+}
+
+/** sorteia um build completo: 6 Pokémon do pool, 4 golpes cada */
+function buildAleatorio(pool, rnd) {
+  const idx = pool.mons.map((_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  const escolhidos = idx.slice(0, Math.min(6, idx.length));
+  return escolhidos.map((i) => ({ mon: i, golpes: sortearGolpes(pool.mons[i], rnd) }));
+}
+
+function sortearGolpes(mon, rnd) {
+  const g = [...mon.golpes];
+  for (let i = g.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [g[i], g[j]] = [g[j], g[i]];
+  }
+  return g.slice(0, Math.min(4, g.length));
+}
+
+/**
+ * Muta um build. `forca` = quantas alterações aplicar.
+ * As três mutações cobrem o que ele pediu: trocar Pokémon pela caixa, trocar
+ * golpe, e reordenar (quem começa a luta).
+ */
+function mutar(build, pool, rnd, forca = 1) {
+  const novo = build.map((b) => ({ mon: b.mon, golpes: [...b.golpes] }));
+  for (let k = 0; k < forca; k++) {
+    const tipo = rnd();
+    if (tipo < 0.4) {
+      /* troca um Pokémon por outro que ainda não está no time */
+      const usados = new Set(novo.map((b) => b.mon));
+      const livres = pool.mons.map((_, i) => i).filter((i) => !usados.has(i));
+      if (livres.length) {
+        const pos = Math.floor(rnd() * novo.length);
+        const novoMon = livres[Math.floor(rnd() * livres.length)];
+        novo[pos] = { mon: novoMon, golpes: sortearGolpes(pool.mons[novoMon], rnd) };
+      }
+    } else if (tipo < 0.85) {
+      /* troca UM golpe de um Pokémon */
+      const pos = Math.floor(rnd() * novo.length);
+      const mon = pool.mons[novo[pos].mon];
+      const atuais = new Set(novo[pos].golpes);
+      const livres = mon.golpes.filter((g) => !atuais.has(g));
+      if (livres.length && novo[pos].golpes.length) {
+        const i = Math.floor(rnd() * novo[pos].golpes.length);
+        novo[pos].golpes[i] = livres[Math.floor(rnd() * livres.length)];
+      }
+    } else {
+      /* reordena: muda quem entra primeiro, que é decisão de verdade */
+      const i = Math.floor(rnd() * novo.length);
+      const j = Math.floor(rnd() * novo.length);
+      [novo[i], novo[j]] = [novo[j], novo[i]];
+    }
+  }
+  return novo;
+}
+
+/**
+ * Build GULOSO: os 6 de maior BST, cada um com os 4 golpes de maior dano
+ * esperado contra o time do chefe.
+ *
+ * Existe porque começar a população toda em builds sorteados desperdiça gerações:
+ * um Lanturn com Bubble Beam/Stockpile/Eerie Impulse/Thunder Wave não ensina nada
+ * à rede além de perder. Semeando parte da população com isto, a seleção tem
+ * material decente desde a primeira geração e passa a refinar em vez de procurar
+ * o óbvio.
+ *
+ * Guloso não é ótimo: escolhe por dano puro, ignora cobertura, resistência e
+ * utilidade. É justamente o que a evolução deve melhorar.
+ */
+function buildGuloso(pool, dados, chefe, B, rnd, ruido = 0) {
+  const { Mon } = require(path.join(MOTOR, "batalha.js"));
+  const timeChefe = dados.otim.timeChefe(chefe.id, B, "hc", pool.nivel);
+  const ordem = pool.mons.map((_, i) => i)
+    .sort((a, b) => pool.mons[b].bst - pool.mons[a].bst);
+  /* ruído desloca a escolha: serve para semear vários indivíduos parecidos mas
+     não idênticos, senão metade da população seria o mesmo build */
+  if (ruido > 0 && rnd) {
+    for (let k = 0; k < ruido; k++) {
+      const i = Math.floor(rnd() * ordem.length);
+      const j = Math.floor(rnd() * ordem.length);
+      [ordem[i], ordem[j]] = [ordem[j], ordem[i]];
+    }
+  }
+  const escolhidos = ordem.slice(0, Math.min(6, ordem.length));
+  return escolhidos.map((i) => {
+    const m = pool.mons[i];
+    const base = new Mon(B.C, { sp: m.sp, lv: pool.nivel, mv: [], hab: dados.otim.habPadrao(m.sp) });
+    const notas = m.golpes.map((mv) => {
+      const g = { ...dados.core.moves[mv], pp: dados.core.moves[mv].pp, id: mv };
+      let soma = 0;
+      for (const c of timeChefe) soma += B.danoEsperado({ ...base, golpes: [g] }, g, c) / c.maxhp;
+      return { mv, nota: soma };
+    }).sort((a, b) => b.nota - a.nota);
+    return { mon: i, golpes: notas.slice(0, 4).map((x) => x.mv) };
+  });
+}
+
+/** build -> configs de Mon que o Ambiente aceita */
+function paraCfg(build, pool, dados) {
+  const { core, otim } = dados;
+  return build.map((b) => {
+    const m = pool.mons[b.mon];
+    return {
+      sp: m.sp, lv: pool.nivel, nat: m.nat, iv: m.iv, ev: [0, 0, 0, 0, 0, 0],
+      mv: b.golpes, item: null, hab: otim.habPadrao(m.sp),
+      _nome: m.nome, _origem: m.origem,
+    };
+  });
+}
+
+/** descrição legível de um build, para o placar */
+function descrever(build, pool, core) {
+  return build.map((b) => {
+    const m = pool.mons[b.mon];
+    const gs = b.golpes.map((g) => (core.moves[g] || {}).n || `?${g}`);
+    return `${m.nome} [${gs.join("/")}]`;
+  });
+}
+
+module.exports = { montarPool, buildAleatorio, buildGuloso, mutar, paraCfg, descrever, sortearGolpes };
