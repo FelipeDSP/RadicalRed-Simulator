@@ -8,6 +8,10 @@ Reaproveita o motor de batalha, os dados e a IA de chefe que já existem em
 `../monotype-app/`. Nada aqui duplica aquilo — este projeto é a camada de RL em
 volta.
 
+> **Retomando o trabalho?** Leia **[ESTADO.md](ESTADO.md)** — passo atual,
+> próximo passo, todos os endereços da engenharia reversa, os números medidos e
+> as armadilhas já pagas. É o ponto de retomada do projeto.
+
 ## Dependência externa
 
 Este repositório **não** contém o `monotype-app` (projeto separado), a ROM
