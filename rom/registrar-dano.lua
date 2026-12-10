@@ -191,6 +191,19 @@ local function aoFrame()
   end
 end
 
+-- Chame DEPOIS de carregar um save state.
+--
+-- Carregar um state no meio da luta devolve a RAM a um ponto anterior, mas o
+-- script ainda guarda o HP do frame que acabou de passar. Sem zerar, a primeira
+-- comparação depois do carregamento vê HP "caindo" de um instante que nunca
+-- existiu e grava um evento inventado. Uma linha falsa estraga a medição
+-- inteira, porque é indistinguível de uma real na hora da análise.
+function rrdano_reset()
+  zerar()
+  console:log("[dano] estado zerado — pode recarregar o save state à vontade")
+end
+
+
 function rrdano_status()
   console:log(string.format("[dano] %s · %d eventos · frame %d",
     emLuta and "em batalha" or "fora de batalha", #log, frame))
