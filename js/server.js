@@ -227,13 +227,24 @@ function descrever(env, a) {
   return `turno ${p.turno}: ${nomeAcao(env, a)}`;
 }
 
+/* nome do tipo pelo id, usando o C do motor (é quem tem a tabela) */
+function nomeTipo(t) {
+  const B = S.envs[0] && S.envs[0].B;
+  return (B && B.C.nomeTipo(t)) || String(t);
+}
+
 function umMon(m, ativo) {
   return {
     nome: m.nome, nivel: m.nivel, hp: m.hp, maxhp: m.maxhp,
     pct: m.maxhp ? Math.max(0, m.hp / m.maxhp) : 0,
     status: m.status || null, item: m.item || null, ativo: !!ativo,
+    hab: m.hab || null,
+    tiposN: (m.tipos || []).map(nomeTipo),
     golpes: (m.golpes || []).filter(Boolean).map((g) => ({
-      n: g.n, pp: g.pp, tipo: S.dados.core.nomeTipo ? null : null,
+      n: g.n, pp: g.pp, ppMax: (S.dados.core.moves[g.id] || {}).pp || g.pp,
+      /* tipo e classe: o build fica ilegível sem saber o que é físico, especial
+         ou status, e sem a cor do tipo não se enxerga a cobertura do time */
+      t: nomeTipo(g.t), c: g.c, p: g.p || 0,
     })),
   };
 }

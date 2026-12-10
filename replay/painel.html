@@ -150,6 +150,25 @@
   tr.melhor td { background: #58a6ff14; color: var(--texto); }
   tr.obs td:first-child::before { content: "▶ "; color: var(--azul); }
   .vazio-msg { padding: 14px 13px; color: var(--fraco); font-size: 12px; }
+
+  /* build: uma linha por Pokémon, os 4 golpes visíveis. Estava só no `title`
+     do mouse, que é o mesmo que não estar — a composição do time é a decisão
+     mais importante que a rede toma, e precisa ser lida de relance. */
+  .bl { display: flex; gap: 12px; padding: 9px 13px; border-bottom: 1px solid #1c222b; align-items: center; }
+  .bl:last-child { border-bottom: 0; }
+  .bl.ko { opacity: .4; }
+  .bl img { image-rendering: pixelated; width: 46px; height: 46px; object-fit: contain; }
+  .bl .ident { width: 150px; flex-shrink: 0; }
+  .bl .nome { font-weight: 600; font-size: 13px; }
+  .bl .sub { font-size: 11px; color: var(--fraco); }
+  .bl .gs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; flex: 1; }
+  .bl .g { font-size: 12px; display: flex; gap: 6px; align-items: baseline; }
+  .bl .g .pp { color: var(--fraco); font-size: 10px; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .tipo {
+    font-size: 9px; text-transform: uppercase; letter-spacing: .04em;
+    padding: 1px 5px; border-radius: 3px; font-weight: 700; color: #0d1117;
+  }
+  .cl { font-size: 10px; color: var(--fraco); }
   .rep {
     display: flex; align-items: center; gap: 9px; padding: 6px 13px;
     border-bottom: 1px solid #1c222b; cursor: pointer; font-size: 12px;
@@ -210,6 +229,13 @@
       <div class="banco" id="bancoIni"></div>
       <div class="rotulo">seu time — o build desta rede</div>
       <div class="banco" id="bancoMeu"></div>
+    </div>
+
+    <div class="caixa" style="margin-top:14px">
+      <h2>Build completo
+        <span id="buildDe" style="float:right;font-weight:400;text-transform:none;letter-spacing:0;color:var(--fraco)"></span>
+      </h2>
+      <div id="build"><div class="vazio-msg">aguardando a primeira jogada…</div></div>
     </div>
   </div>
 
@@ -377,6 +403,80 @@ function banco(el, time, lado) {
     if (it.mi.style.background !== c) it.mi.style.background = c;
     it.t.title = m.nome + " nv" + m.nivel
       + (m.golpes && m.golpes.length ? " — " + m.golpes.map((g) => g.n).join(", ") : "");
+  }
+}
+
+
+/* Cores dos tipos: sem elas o build vira uma lista de nomes e a cobertura do
+   time não se enxerga de relance, que é justamente para o que ele serve. */
+const COR_TIPO = {
+  Normal: "#a8a878", Fire: "#f08030", Water: "#6890f0", Electric: "#f8d030",
+  Grass: "#78c850", Ice: "#98d8d8", Fighting: "#c03028", Poison: "#a040a0",
+  Ground: "#e0c068", Flying: "#a890f0", Psychic: "#f85888", Bug: "#a8b820",
+  Rock: "#b8a038", Ghost: "#705898", Dragon: "#7038f8", Dark: "#705848",
+  Steel: "#b8b8d0", Fairy: "#ee99ac",
+};
+const CLASSE = ["físico", "especial", "status"];
+
+let buildAssin = "";
+function desenharBuild(time, deOnde) {
+  const assin = time.map((m) => m.nome + ":" + (m.golpes || []).map((g) => g.n).join(",")
+    + ":" + (m.hp <= 0 ? "ko" : "")).join("|") + "|" + deOnde;
+  if (assin === buildAssin) return;        /* nada mudou: não repinta */
+  buildAssin = assin;
+  $("buildDe").textContent = deOnde;
+  const alvo = $("build");
+  alvo.innerHTML = "";
+  for (const m of time) {
+    const d = document.createElement("div");
+    d.className = "bl" + (m.hp <= 0 ? " ko" : "");
+    d.append(miniatura(m.nome));
+
+    const id = document.createElement("div");
+    id.className = "ident";
+    const nm = document.createElement("div");
+    nm.className = "nome"; nm.textContent = m.nome;
+    const sub = document.createElement("div");
+    sub.className = "sub";
+    sub.textContent = `nv${m.nivel}`
+      + (m.hab ? " · " + m.hab : "")
+      + (m.item ? " · " + m.item : "");
+    const tp = document.createElement("div");
+    tp.style.marginTop = "3px";
+    for (const t of [...new Set(m.tiposN || [])]) {
+      const e = document.createElement("span");
+      e.className = "tipo";
+      e.textContent = t;
+      e.style.background = COR_TIPO[t] || "#30363d";
+      e.style.marginRight = "4px";
+      tp.append(e);
+    }
+    id.append(nm, sub, tp);
+
+    const gs = document.createElement("div");
+    gs.className = "gs";
+    for (const g of m.golpes || []) {
+      const e = document.createElement("div");
+      e.className = "g";
+      const t = document.createElement("span");
+      t.className = "tipo";
+      t.textContent = (g.t || "").slice(0, 3);
+      t.style.background = COR_TIPO[g.t] || "#30363d";
+      t.title = g.t;
+      const n = document.createElement("span");
+      n.textContent = g.n;
+      const c = document.createElement("span");
+      c.className = "cl";
+      c.textContent = g.c === 2 ? "—" : String(g.p || "");
+      c.title = CLASSE[g.c] || "";
+      const pp = document.createElement("span");
+      pp.className = "pp";
+      pp.textContent = `${g.pp}/${g.ppMax != null ? g.ppMax : g.pp}`;
+      e.append(t, n, c, pp);
+      gs.append(e);
+    }
+    d.append(id, gs);
+    alvo.append(d);
   }
 }
 
@@ -560,6 +660,10 @@ function pintarQuadro(s) {
   trocarSprite($("spIni"), aIni, false, "ini");
   banco($("bancoMeu"), s.meu, "meu");
   banco($("bancoIni"), s.chefe, "ini");
+  /* o build acompanha o que está na tela: ao vivo ou o replay que está tocando */
+  desenharBuild(s.meu, emReplay()
+    ? `do replay · rede #${s.rede}`
+    : `ao vivo · rede #${s.rede}`);
 
   const log = $("log");
   if (!nLog) log.innerHTML = "";
