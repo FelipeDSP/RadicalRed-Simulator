@@ -51,50 +51,47 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
-**Executar a IA da ROM em vez de imitá-la.** O port em JS acerta **57,2%** das
-escolhas do Surge contra um teto de **82,5%** (ver "Números medidos"). Calibrar
-na mão não escala — são 171 chefes. A saída é rodar os scripts originais no
-interpretador Thumb.
+**A IA da ROM executa dentro do simulador e reproduz as notas reais.**
+Marco atingido em 10/12/2026.
 
-Onde está: `rom/ia_exata.py` (executa) e `rom/ia_oraculo.py` (valida contra as
-notas capturadas do jogo).
+`rom/despejar-ram.lua` fotografa EWRAM e IWRAM no instante em que `aiState`
+vira 2 (a IA acabou de pontuar). `rom/ia_foto.py` carrega a foto e roda os três
+scripts sobre ela. Resultado nas duas primeiras fotos:
 
-**Funciona:** os três scripts da IA executam de ponta a ponta, 2.000 a 12.000
-instruções cada, tomando caminhos diferentes conforme o golpe.
+| foto | situação | ROM | execução |
+|---|---|---|---|
+| 000 | Rotom-Frost vs Urshifu | `[102,100,100,100]` | **4/4 idênticas** |
+| 001 | Raichu-Alola vs Urshifu | `[109,100,105,100]` | **3/4** |
 
-**Não funciona:** todos devolvem a nota **intacta**. O oráculo acusa **0/8**.
+**7/8 no total**, contra 57,2% do port em JS.
+
+A única divergência é **Rising Voltage** (ROM 109, execução 100) — o golpe que
+dobra de poder no terreno elétrico, que é exatamente o campo da luta do Surge.
+O +9 é o bônus de "esse golpe mata", e depende do dano com o terreno aplicado.
+
+O que destravou: parar de MONTAR o estado e passar a CARREGÁ-LO. Os scripts
+leem dezenas de campos de `gBattleStruct` (96 leituras só em `+0x004` numa
+decisão), e struct zerada não gera erro — a função lê 0 e devolve a nota
+intacta sem reclamar.
 
 ## Próximo passo
 
-**Tirar uma foto da RAM e rodar a IA sobre ela.** Montar o estado à mão bateu
-num muro: os scripts leem dezenas de campos de `gBattleStruct` (bloco apontado
-por `0x0203E038`) — medido, 96 leituras só em `+0x004` e 95 em `+0x1A7` numa
-única decisão. Reconstruir campo a campo levaria meses, e cada campo errado
-produz erro silencioso.
+**Explicar a divergência do Rising Voltage.** Duas hipóteses, nenhuma testada:
 
-Ferramentas prontas, falta rodar:
+1. **Momento da foto.** Ela é tirada com `aiState == 2`, quando a pontuação dos
+   quatro golpes já terminou. Se algum script escreve na struct enquanto
+   pontua, re-rodar o golpe 0 a partir do estado final não reproduz o estado em
+   que ele foi pontuado. Testar: fotografar com `aiState < 2` e comparar.
+2. **Região de RAM não coberta.** A foto cobre EWRAM (`0x02000000`, 256 KB) e
+   IWRAM (`0x03000000`, 32 KB). Se o CFRU guarda o terreno fora disso, o dado
+   não está na foto. Testar: localizar onde o terreno é lido e conferir se o
+   endereço cai nas faixas despejadas.
 
-1. No mGBA, numa batalha de chefe:
-   `dofile(".../rom/despejar-ram.lua")` e jogar um turno
-2. `python rom/ia_foto.py` — carrega a foto e roda os três scripts sobre ela
-
-A foto guarda também as notas que a ROM atribuiu naquele instante, então o teste
-é fechado: mesmo estado, mesmo código, resposta conhecida. Se bater, a IA do
-simulador deixa de ser imitação.
-
-Descartado antes de chegar aqui: `gBattleTypeFlags` (testado 0x08, 0x0C e 0),
-`gCurrentMove`, e o banco atacante (0 e 1).
-
-A pista que sobrou depois de descartar tudo o mais: **ponteiro nulo gera erro e
-o resolvedor conserta sozinho; um global que existe e está ZERADO não gera erro
-nenhum** — a função lê 0, segue por um caminho que não pontua, e devolve 100 sem
-reclamar. Foi por isso que sete suspeitas morreram sem levar à causa.
-
-Caminho sugerido: o `rrai-auto.csv` guarda `tipoBatalha` (= `gBattleTypeFlags`)
-de cada decisão capturada. Começar por ele, depois clima.
-
-Quando passar, `python rom/ia_oraculo.py` diz em um comando se a execução
-reproduz o jogo.
+Depois disso, o caminho para usar isso em escala: gerar notas exatas a partir
+de fotos e **recalibrar o `ia-calibrada.js`** contra elas. Rodar o
+interpretador dentro do treino é inviável — são milhões de decisões a ~10 mil
+instruções cada — mas gerar alguns milhares de exemplos exatos e ajustar as
+regras do port é.
 
 ---
 
