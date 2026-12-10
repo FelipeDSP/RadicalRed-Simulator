@@ -57,7 +57,7 @@
    34
   ],
   "item": null,
-  "hab": "Damp",
+  "hab": "Torrent",
   "_nome": "Swampert",
   "_origem": "party"
  },
@@ -88,7 +88,7 @@
    196
   ],
   "item": null,
-  "hab": "Sniper",
+  "hab": "Torrent",
   "_nome": "Inteleon",
   "_origem": "caixa"
  },
@@ -119,7 +119,7 @@
    191
   ],
   "item": null,
-  "hab": "Protean",
+  "hab": "Torrent",
   "_nome": "Greninja",
   "_origem": "caixa"
  },
@@ -150,7 +150,7 @@
    324
   ],
   "item": null,
-  "hab": "Water Absorb",
+  "hab": "Volt Absorb",
   "_nome": "Lanturn",
   "_origem": "party"
  },
@@ -181,7 +181,7 @@
    229
   ],
   "item": null,
-  "hab": "Analytic",
+  "hab": "Natural Cure",
   "_nome": "Starmie",
   "_origem": "caixa"
  }
