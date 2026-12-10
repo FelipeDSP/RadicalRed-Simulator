@@ -41,6 +41,8 @@ RR_SAVE=/caminho/para/o.sav        # o padrão aponta para ../../mgba/
 
 node js/ler-save.js                      # o que o leitor extrai do save
 node js/equiv.test.js                    # GUARDA: o ambiente == o motor, turno a turno
+node js/correcoes.test.js                # GUARDA: as correções medidas disparam onde devem
+NIVEL=44 node js/baseline.js 150 Erika   # o chão contra um chefe: sem NIVEL mede a luta errada
 .venv/Scripts/python.exe py/treinar.py --chefe Surge --time comoEsta --passos 0
 .venv/Scripts/python.exe py/populacao.py --chefe Surge --redes 12 --painel 8731
 
@@ -61,6 +63,55 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 ---
 
 ## Passo atual
+
+### Rodando agora: treino contra a ERIKA (o próximo chefe do dono)
+
+```
+corridas/pop-erika-1796938855 · painel em http://localhost:8732
+py/populacao.py --chefe Erika --nivel 44 --redes 12 --envs-por-rede 8 --painel 8732
+```
+
+A Erika é o pior cruzamento possível para o time dele, que é monotype Water:
+Grass bate **2× em quase tudo** que ele tem, Swampert e Quagsire tomam **4×**, e
+**nada entre os 21 Pokémon do save resiste a Grass** — o melhor é 1×, em
+Tentacruel, Mantyke e Empoleon.
+
+Três coisas estavam erradas e foram consertadas antes de soltar o treino:
+
+1. **O nível.** A party do save está em 36 (cap do Surge) e a Erika em 44. Nesse
+   desnível a linha de base dava **0,0% em todos os degraus, com 1,2% de dano** —
+   uma luta que ele não vai ter, porque sobe ao cap antes de entrar. Com
+   `--nivel 44`: **22,7%** no degrau fácil e 0,0% na dificuldade cheia. Agora há
+   sinal para o PPO aprender, e o número mede a luta de verdade.
+2. **Sturdy**, zero ocorrências no motor, e a Erika **abre** com
+   Ogerpon-Cornerstone de Sturdy.
+3. **Pinça** (Overgrow/Blaze/Torrent/Swarm), as quatro com zero ocorrências. O
+   Sceptile dela tem Overgrow.
+
+Linha de base contra a Erika, nível 44, 150 batalhas por célula:
+
+| dif | aleatório | ganancioso | heurística |
+|---|---|---|---|
+| 0,15 | 3,3% | **22,7%** | 20,7% |
+| 0,50 | 0,0% | 3,3% | 4,7% |
+| 1,00 | **0,0%** | **0,0%** | **0,0%** |
+
+As três linhas de base dão **zero** na dificuldade cheia — bem mais duro que o
+Surge. Se a rede passar disso, o ganho é dela, não do currículo.
+
+**O que o motor já fazia certo, conferido:** Grassy Terrain permanente (sai do
+`cond` do índice pelo `lerCondicao`), Grassy Glide com prioridade (`terreno.js`),
+Mega Sceptile (`mega.js`, 63 bases).
+
+**O que ele não faz e aqui não importa:** "Erika's Grass moves deal 75% more if
+resisted". Só dispara contra quem **resiste** a Grass, e nada que o dono possui
+resiste — e nem pode: Water + um tipo chega no máximo a 1×. O `lerCondicao` já
+declarava a lacuna, e por isso as duas variantes da Erika são equivalentes para
+este time.
+
+---
+
+### Fidelidade da IA: o gabarito da ROM
 
 **As notas exatas da ROM viraram GABARITO, e o port subiu de 57,2% para 69,8%
 de acerto de golpe, com teto de 88,5%** — 79% do alcançável, contra 69% antes.
@@ -141,7 +192,13 @@ dano), `LOTE=estado0`, `LOTE=todos`.
 
 ## Próximo passo
 
-**Fechar o ranking de dano.** O motor elege o mesmo golpe de maior dano que a
+**1. Acompanhar a Erika.** O treino está em `corridas/pop-erika-1796938855`. O
+que olhar: se alguma rede passa de 0% na **avaliação limpa** (dificuldade cheia),
+e **qual build** ela achou. A aposta é que a seleção troque os que tomam 4×
+(Swampert, Quagsire) por Tentacruel, Mantyke e Empoleon, os únicos em 1× — e se
+ela NÃO fizer isso, é sinal de que a mutação guiada está presa.
+
+**2. Fechar o ranking de dano.** O motor elege o mesmo golpe de maior dano que a
 ROM em **15/19 (78,9%)** das situações do lote bom, e cada divergência dessas
 custa o bônus de +9 na nota — e às vezes a decisão.
 
@@ -273,7 +330,7 @@ Descoberto comparando dois saves antes e depois do item do jogo.
 Ambiguidade conhecida: espécie com ability2 **e** oculta não se distingue com um
 bit só. Quando aparecer uma, `js/diff-save.js` resolve.
 
-### Sete divergências propositais em relação ao `batalha.js`
+### Nove divergências propositais em relação ao `batalha.js`
 
 Cada uma é correção medida, ligada por padrão, desligável por flag. O
 `equiv.test.js` desliga todas e exige log idêntico.
@@ -287,6 +344,8 @@ Cada uma é correção medida, ligada por padrão, desligável por flag. O
 | `terreno` | golpes com regra própria de terreno |
 | `freezeDry` | Freeze-Dry conta **2×** contra Water, não 0,5× |
 | `sharpness` | Sharpness dá **1,5×** em golpe de corte; o motor não tem a habilidade |
+| `sturdy` | Sturdy sobrevive com 1 HP de HP cheio; Mold Breaker ignora |
+| `pinca` | Overgrow/Blaze/Torrent/Swarm dão **1,5×** abaixo de 1/3 de HP |
 
 ---
 
@@ -304,6 +363,8 @@ Cada uma é correção medida, ligada por padrão, desligável por flag. O
 | IA: notas == gabarito | **89/124 (71,8%)**, erro 1,66 ponto | `calibrar-gabarito.js` |
 | dano do motor == da ROM | erro **11,4%**; mesmo maior-dano em **15/19** | `calibrar-dano.js` |
 | golpes de corte (Sharpness) | **29**, todos em 1,5× | `sondar-habilidade.py` |
+| correções disparam só onde devem | **11/11** | `correcoes.test.js` |
+| Erika, dif. cheia, nível 44 | **0,0%** nas três linhas de base | `baseline.js` |
 | IA sem calibrar | 34,9% | idem |
 | editor de save | 28/28 checksums | `escrever-save.js` |
 
@@ -371,7 +432,13 @@ importa, e por isso o passo atual é executá-la da ROM.
     indicar que os Pokémon do gabarito estavam sendo montados sem habilidade — e
     não estavam; era só o print. Custou uma rodada de investigação em cima de
     nada.
-14. **A lista de golpes de corte não está nas flags do `gBattleMoves`.**
+14. **Contra um chefe FUTURO, o nível do save mede a luta errada.** A party
+    fica no cap do chefe anterior (36 para quem acabou de passar do Surge) e a
+    Erika está em 44. Nesse desnível toda linha de base dá 0,0% com 1,2% de
+    dano, o que se lê como "impossível" quando é só nível. O dono sobe ao cap
+    antes de entrar. Use `--nivel <cap do chefe>` — e o banner sempre imprime o
+    nível, porque nível implícito erra sem avisar.
+15. **A lista de golpes de corte não está nas flags do `gBattleMoves`.**
     X-Scissor e Waterfall têm flags idênticas (`0x0000A013`). Procurar bit ali é
     tempo perdido; o que funciona é `rom/sondar-habilidade.py`, que pergunta à
     ROM rodando o cálculo de dano com e sem a habilidade.
@@ -410,7 +477,8 @@ js/escrever-save.js aplica no .sav o que o simulador escolheu
 js/diff-save.js     acha onde o jogo guarda algo, comparando dois saves
 js/quem-trabalha.js quanto cada Pokémon do build realmente faz
 js/quanto-importa.js quanto a vitória depende da IA estar certa
-js/correcoes.js     correções medidas sobre o motor (Sharpness); o motor não muda
+js/correcoes.js     correções medidas sobre o motor (Sharpness, Sturdy, pinça)
+js/correcoes.test.js GUARDA das correções: cada uma nos dois lados
 js/gabarito-mon.js  monta um Mon do motor a partir do estado cru de uma foto
 js/calibrar-gabarito.js  nota a nota contra a ROM, erro agrupado por EFEITO
 js/calibrar-dano.js      dano contra a ROM, e quem elege o maior dano
