@@ -12,7 +12,12 @@ const { Rede } = require("./rede.js");
 
 const REDE = process.argv[2] || path.join(__dirname, "../rede-surge-92.json");
 const CASOS = process.argv[3] || path.join(__dirname, "../casos-rede.json");
-const casos = JSON.parse(fs.readFileSync(CASOS, "utf-8"));
+const bruto = JSON.parse(fs.readFileSync(CASOS, "utf-8"));
+/* Os casos guardam de qual checkpoint vieram. Comparar uma rede contra casos de
+   OUTRA acusa divergência enorme e parece bug do forward em JS — aconteceu, com
+   125/400, e levou um tempo até eu lembrar que o arquivo era de outra rede. */
+const casos = Array.isArray(bruto) ? bruto : bruto.casos;
+if (!Array.isArray(bruto)) console.log(`casos gerados de: ${bruto.origem}`);
 const rede = Rede.carregar(REDE);
 
 let maxDif = 0, maxDifV = 0, acoesIguais = 0;

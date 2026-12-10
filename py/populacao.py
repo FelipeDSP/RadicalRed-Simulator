@@ -188,12 +188,62 @@ def treinar(args):
 
     inds = [Individuo(i, arena.tam_obs, arena.n_acoes, args.oculta, rng) for i in range(N)]
 
+    # ---- retomar ou semear ----
+    passos_ini, n_ini, dif_ini = 0, 0, None
+    if args.retomar:
+        alvo = Path(args.retomar)
+        if alvo.is_dir():
+            alvo = alvo / "populacao.pt"
+        elif not alvo.exists():
+            alvo = RAIZ / "corridas" / args.retomar / "populacao.pt"
+        ck = torch.load(alvo, map_location="cpu", weights_only=False)
+        for ind, g in zip(inds, ck["redes"]):
+            ind.rede.load_state_dict(g["rede"])
+            ind.lr, ind.ent = g["lr"], g["ent"]
+            ind.otim = torch.optim.Adam(ind.rede.parameters(), lr=ind.lr, eps=1e-5)
+            ind.otim.load_state_dict(g["otim"])
+            ind.geracao = g["geracao"]
+            ind.build, ind.cfg, ind.descr = g["build"], g["cfg"], g["descr"]
+            ind.aval, ind.melhor = g["aval"], g["melhor"]
+        passos_ini, n_ini = ck.get("passos", 0), ck.get("atualizacao", 0)
+        dif_ini = ck.get("dificuldade")
+        print(f"RETOMANDO de {alvo.parent.name}: {len(ck['redes'])} redes, "
+              f"{passos_ini:,} passos, atualização {n_ini}")
+        if dif_ini is not None:
+            arena.mudar_dificuldade(dif_ini)
+            print(f"  dificuldade restaurada: {dif_ini:.2f}")
+    elif args.semear:
+        # Só a melhor rede sobreviveu? Então TODAS começam dela. Os pesos são os
+        # mesmos, mas os hiperparâmetros continuam sorteados e os builds mutam —
+        # então a população volta a divergir já na primeira geração, em vez de
+        # recomeçar do zero.
+        alvo = Path(args.semear)
+        if alvo.is_dir():
+            alvo = alvo / "melhor-rede.pt"
+        elif not alvo.exists():
+            alvo = RAIZ / "corridas" / args.semear / "melhor-rede.pt"
+        ck = torch.load(alvo, map_location="cpu", weights_only=False)
+        for ind in inds:
+            ind.rede.load_state_dict(ck["rede"])
+            ind.otim = torch.optim.Adam(ind.rede.parameters(), lr=ind.lr, eps=1e-5)
+        av = ck.get("aval") or {}
+        print(f"SEMEANDO as {N} redes de {alvo.parent.name}"
+              + (f" ({100 * av.get('vitoria', 0):.1f}% na avaliação salva)" if av else ""))
+
     # ---- cada rede recebe o SEU build ----
     pl = arena.info.get("pool")
     if pl:
         print(f"pool de escolhas: {len(pl['mons'])} Pokémon possuídos (party + caixa), "
               f"nível {pl['nivel']}, golpes de nível")
-    if args.builds:
+    if args.builds and args.retomar:
+        # ao retomar, os builds vêm do checkpoint, já evoluídos por N gerações.
+        # Sortear por cima jogaria fora metade do que a população aprendeu.
+        def _exp(lista, e):
+            return [lista[i // e].cfg for i in range(len(lista) * e)]
+        arena.trocar_equipes(_exp(inds, E))
+        arena_aval.trocar_equipes(_exp(inds, args.envs_aval))
+        print("builds restaurados do checkpoint")
+    elif args.builds:
         # metade semeada com build guloso (bom mas não ótimo), metade sorteada:
         # material decente desde a geração 0 + diversidade para a evolução
         bs = arena.builds(N, semente=args.semente * 31 + 7,
@@ -217,6 +267,12 @@ def treinar(args):
     # melhor (e não pela média) é de propósito: basta UMA linhagem dominar o
     # degrau para o grupo avançar, e a seleção depois espalha os pesos dela.
     curr = Curriculo() if args.curriculo else None
+    if curr and dif_ini is not None:
+        # avança o currículo até o degrau salvo, senão a corrida retomada
+        # voltaria para a dificuldade 0.3 com redes que já passavam de 1.0
+        while not curr.no_fim and curr.valor < dif_ini - 1e-9:
+            curr.i += 1
+        print(f"currículo retomado no degrau {curr.valor:.2f}")
     if curr:
         lote = arena.mudar_dificuldade(curr.valor)
         obs = torch.from_numpy(lote["obs"].copy())
@@ -236,8 +292,8 @@ def treinar(args):
     b_rew = torch.zeros(T, N * E)
     b_done = torch.zeros(T, N * E)
 
-    passos = 0
-    n_atual = 0
+    passos = passos_ini
+    n_atual = n_ini
     t0 = time.time()
     csv_f = open(saida / "placar.csv", "w", newline="", encoding="utf-8")
     csv_w = csv.writer(csv_f)
@@ -373,6 +429,24 @@ def treinar(args):
                         "n_acoes": arena.n_acoes, "oculta": args.oculta,
                         "aval": melhor.aval, "idx": melhor.idx, "geracao": melhor.geracao},
                        saida / "melhor-rede.pt")
+            # A POPULAÇÃO INTEIRA, não só a melhor.
+            #
+            # Salvar só a melhor custou caro uma vez: parei um treino de 20
+            # milhões de passos com 16 redes para uma mudança no painel, e
+            # voltaram só os pesos de uma — as outras 15, o estado do Adam e os
+            # builds evoluídos foram para o lixo. Um arquivo de ~5 MB a cada
+            # avaliação evita isso, e `--retomar` o lê de volta.
+            torch.save({
+                "atualizacao": n_atual, "passos": passos,
+                "tam_obs": arena.tam_obs, "n_acoes": arena.n_acoes,
+                "oculta": args.oculta, "dificuldade": arena.dificuldade,
+                "redes": [{
+                    "idx": i.idx, "geracao": i.geracao, "lr": i.lr, "ent": i.ent,
+                    "rede": i.rede.state_dict(), "otim": i.otim.state_dict(),
+                    "build": i.build, "cfg": i.cfg, "descr": i.descr,
+                    "aval": i.aval, "melhor": i.melhor,
+                } for i in inds],
+            }, saida / "populacao.pt")
             (saida / "placar.json").write_text(json.dumps(
                 {"atualizacao": n_atual, "passos": passos,
                  "redes": [{"idx": i.idx, "geracao": i.geracao, "lr": i.lr, "ent": i.ent,
@@ -453,6 +527,12 @@ def principal():
     p.add_argument("--recompensa", default="continua", choices=["continua", "degraus"],
                    help="continua = proporcional ao HP (padrão); degraus = faixas +1/+2/+3")
     p.add_argument("--semente", type=int, default=1)
+    p.add_argument("--retomar", default=None,
+                   help="pasta de corrida (ou caminho de populacao.pt) de onde "
+                        "continuar: pesos, otimizador, builds e geração de TODAS")
+    p.add_argument("--semear", default=None,
+                   help="checkpoint de UMA rede para iniciar TODAS a partir dela; "
+                        "serve quando só a melhor sobreviveu")
     p.add_argument("--painel", type=int, default=None,
                    help="porta do painel ao vivo (ex.: 8731); sem isto, não sobe")
     p.add_argument("--quieto", action="store_true", default=True)
