@@ -207,7 +207,25 @@ function tentar() {
     return;
   }
   ultimoSeq = out.seq;
-  fs.writeFileSync(RESPOSTA, `${out.seq} ${out.r.acao} ${out.r.nome}\nFIM\n`, "utf-8");
+  /* O mGBA só mostra o que vier daqui, então vai o quadro inteiro do turno:
+     quem está em campo dos dois lados com HP, quantos restam, e a recomendação
+     com a confiança. Antes voltava só o nome do golpe e ele tinha de adivinhar
+     o resto olhando a tela. */
+  const e0 = out.estado;
+  const meuA0 = e0.meu[e0.ativoMeu], iaA0 = e0.ia[e0.ativoIa];
+  const pc = (m) => Math.round(100 * m.hp / m.maxhp);
+  const linha = `T${e0.turno} ${nomeEsp(meuA0.sp)} ${pc(meuA0)}%`
+    + `(${e0.meu.filter((m) => m.hp > 0).length}/6)`
+    + ` vs ${nomeEsp(iaA0.sp)} ${pc(iaA0)}%`
+    + `(${e0.ia.filter((m) => m.hp > 0).length}/6)`
+    + `${e0.entrada ? " [QUEM ENTRA]" : ""}`
+    + ` >>> ${out.r.nome} (${(100 * out.r.prob).toFixed(0)}%)`
+    + (out.r.alternativas[1]
+       ? ` | 2a ${out.r.alternativas[1].nome} (${(100 * out.r.alternativas[1].v).toFixed(0)}%)`
+       : "");
+  fs.writeFileSync(RESPOSTA, `${out.seq} ${out.r.acao} ${linha}
+FIM
+`, "utf-8");
 
   const e = out.estado;
   const meuA = e.meu[e.ativoMeu], iaA = e.ia[e.ativoIa];
