@@ -40,7 +40,7 @@ class Arena:
                  time: str = "comoEsta", equipe: list | None = None, quieto: bool = False,
                  variante: int = 0, equipes: list | None = None, com_tms: bool = False,
                  recompensa: str = "continua", painel: int | None = None,
-                 envs_por_rede: int = 1):
+                 envs_por_rede: int = 1, nivel: int | None = None):
         self.n_envs = n_envs
         self.proc = subprocess.Popen(
             ["node", str(SERVIDOR)],
@@ -59,6 +59,7 @@ class Arena:
             # de cada passo: atrasar a resposta desacelera o treino sem uma linha
             # de mudança aqui.
             "painel": painel, "envsPorRede": envs_por_rede,
+            "nivel": nivel,
         })
         if resp.get("erro"):
             raise RuntimeError(resp["erro"])

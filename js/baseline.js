@@ -38,7 +38,9 @@ const chefe = acharChefe(dados.chefes, CHEFE);
 if (!chefe) { console.error("chefe não encontrado: " + CHEFE); process.exit(1); }
 const variantes = variantesDe(dados.chefes, chefe);
 const save = lerSave(SAVE, dados.core);
-const cfgTime = comoEsta(save, dados);
+/* NIVEL=44 mede a luta que o dono VAI ter: contra um chefe futuro o save ainda
+   tem o nível do cap anterior, e nesse desnível tudo dá 0,0%. */
+const cfgTime = comoEsta(save, dados, { nivel: Number(process.env.NIVEL) || 0 });
 
 /* ---- os três jogadores, todos no mesmo contrato: (env) => índice de ação ---- */
 
@@ -117,7 +119,7 @@ console.log(`variante ${VARIANTE} de ${variantes.length}: ${variantes[VARIANTE].
 if (variantes.length > 1) {
   variantes.forEach((v, i) => { if (i !== VARIANTE) console.log(`  (variante ${i} não usada: ${v.cond || "sem condição"})`); });
 }
-console.log(`time:  ${cfgTime.map((c) => dados.core.species[c.sp].k).join(", ")}`);
+console.log(`time:  ${cfgTime.map((c) => dados.core.species[c.sp].k + " nv" + c.lv).join(", ")}`);
 console.log(`${N} batalhas por célula, mesmas sementes\n`);
 console.log("dif   " + Object.keys(JOGADORES).map((k) => k.padStart(23)).join(""));
 console.log("      " + Object.keys(JOGADORES).map(() => "   vit    KO    dano".padStart(23)).join(""));

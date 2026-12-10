@@ -162,7 +162,7 @@ def treinar(args):
     arena = Arena(save=args.save, chefe=args.chefe, n_envs=args.envs, equipe=equipe,
                   dificuldade=dif0, pocoes=args.pocoes, pesos=pesos,
                   semente=args.semente, time=args.time, quieto=args.quieto,
-                  variante=args.variante, painel=args.painel)
+                  variante=args.variante, nivel=args.nivel, painel=args.painel)
 
     # Arena SEPARADA só para avaliar, sempre na DIFICULDADE CHEIA.
     #
@@ -177,7 +177,7 @@ def treinar(args):
     arena_aval = Arena(save=args.save, chefe=args.chefe, n_envs=args.envs_aval,
                        dificuldade=1.0, pocoes=args.pocoes, pesos=pesos,
                        semente=args.semente + 9871, time=args.time, equipe=equipe,
-                       quieto=True, variante=args.variante)
+                       quieto=True, variante=args.variante, nivel=args.nivel)
 
     nome = f"{args.chefe.lower().replace(' ', '-')}-{int(time.time())}"
     dir_saida = RAIZ / "corridas" / nome
@@ -454,6 +454,10 @@ def principal():
     p.add_argument("--variante", type=int, default=0,
                    help="qual entrada do índice usar quando o chefe tem várias condições de campo")
     p.add_argument("--time", default="comoEsta", choices=["comoEsta", "candidatos"])
+    p.add_argument("--nivel", type=int, default=None,
+                   help="nivel de TODOS os seus Pokemon (party e caixa). O save tem o "
+                        "nivel de agora; para um chefe futuro use o cap dele (Erika = 44), "
+                        "senao a medida e de uma luta que voce nao vai ter")
     p.add_argument("--equipe-json", default=None,
                    help="arquivo JSON com 6 configs de Mon, para testar um time específico "
                         "(ex.: a party com um Pokémon reensinado). Ignora --time.")

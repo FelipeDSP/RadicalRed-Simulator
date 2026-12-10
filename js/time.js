@@ -38,11 +38,18 @@ function formaFinal(disp, SP, sp, nivel, itensOk) {
 }
 
 /** os 6 da party como estão de verdade no save */
-function comoEsta(save, dados) {
+/* `opts.nivel` sobrescreve o nivel de TODOS os seis.
+ *
+ * Existe porque treinar contra um chefe futuro com o nivel do save mede uma
+ * luta que o dono nao vai ter: a party esta em 36 (cap do Surge) e a Erika em
+ * 44, e nesse desnivel a linha de base da 0,0% em todos os degraus, com 1,2%
+ * de dano. Ele vai subir ao cap antes de entrar. O nivel e EXPLICITO e sai no
+ * banner — nivel implicito e o tipo de coisa que erra o numero sem avisar. */
+function comoEsta(save, dados, opts = {}) {
   const { core, otim } = dados;
   return save.party.map((k) => ({
     sp: k.sp,
-    lv: k.lv,
+    lv: opts.nivel || k.lv,
     nat: k.nat,
     iv: k.iv,
     ev: k.ev,

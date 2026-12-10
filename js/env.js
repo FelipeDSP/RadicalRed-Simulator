@@ -91,6 +91,13 @@ class Ambiente {
        * golpes de corte foi medida na própria ROM (rom/sondar-habilidade.py).
        * `sharpness: false` desliga, e é o que o equiv.test usa. */
       sharpness: true,
+      /* Sturdy (sobrevive com 1 HP de HP cheio) e a família de pinça
+       * (Overgrow/Blaze/Torrent/Swarm, 1,5x no tipo abaixo de 1/3 de HP). As
+       * cinco têm ZERO ocorrências no motor. Pesam na Erika: ela abre com
+       * Ogerpon de Sturdy e tem Sceptile de Overgrow. `sturdy: false` e
+       * `pinca: false` desligam, e é o que o equiv.test usa. */
+      sturdy: true,
+      pinca: true,
       /* "continua" (padrão) ou "degraus" (a versão por faixas) */
       recompensa: "continua" }, cfg);
     this._megas = mapearMegas(core);
@@ -138,6 +145,8 @@ class Ambiente {
     if (this.cfg.recuoFaltante !== false) this._corrigirRecuo();
     if (this.cfg.freezeDry !== false) this._corrigirFreezeDry();
     if (this.cfg.sharpness !== false) correcoes.sharpness(this.B);
+    if (this.cfg.sturdy !== false) correcoes.sturdy(this.B);
+    if (this.cfg.pinca !== false) correcoes.pinca(this.B);
     if (this.cfg.terreno) terreno.instalar(this.B);
     this.meu = this.cfg.cfgTime.map((c) => new Mon(this.B.C, c));
     this.ia = this._timeChefe();

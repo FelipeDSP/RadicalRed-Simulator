@@ -164,12 +164,12 @@ def treinar(args):
     arena = Arena(save=args.save, chefe=args.chefe, n_envs=N * E,
                   dificuldade=args.dificuldade, pocoes=args.pocoes, pesos=pesos,
                   semente=args.semente, time=args.time, equipe=equipe,
-                  quieto=args.quieto, variante=args.variante, com_tms=args.com_tms,
+                  quieto=args.quieto, variante=args.variante, nivel=args.nivel, com_tms=args.com_tms,
                   recompensa=args.recompensa, painel=args.painel, envs_por_rede=E)
     arena_aval = Arena(save=args.save, chefe=args.chefe, n_envs=N * args.envs_aval,
                        dificuldade=1.0, pocoes=args.pocoes, pesos=pesos,
                        semente=args.semente + 7717, time=args.time, equipe=equipe,
-                       quieto=True, variante=args.variante, com_tms=args.com_tms,
+                       quieto=True, variante=args.variante, nivel=args.nivel, com_tms=args.com_tms,
                        recompensa=args.recompensa)
 
     nome = f"pop-{args.chefe.lower().replace(' ', '-')}-{int(time.time())}"
@@ -497,6 +497,10 @@ def principal():
     p.add_argument("--chefe", default="Surge")
     p.add_argument("--variante", type=int, default=0)
     p.add_argument("--time", default="comoEsta", choices=["comoEsta", "candidatos"])
+    p.add_argument("--nivel", type=int, default=None,
+                   help="nivel de TODOS os seus Pokemon (party e caixa). O save tem o "
+                        "nivel de agora; para um chefe futuro use o cap dele (Erika = 44), "
+                        "senao a medida e de uma luta que voce nao vai ter")
     p.add_argument("--equipe-json", default=None)
     p.add_argument("--redes", type=int, default=16)
     p.add_argument("--envs-por-rede", type=int, default=8)

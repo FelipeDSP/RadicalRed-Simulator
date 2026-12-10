@@ -331,11 +331,12 @@ async function tratar(tipo, corpo) {
         const B = new Batalha(S.dados.core, {});
         const cands = candidatos(S.save, S.dados, S.chefe, B);
         S.cfgTime = cands.slice(0, 6);
-      } else S.cfgTime = comoEsta(S.save, S.dados);
+      } else S.cfgTime = comoEsta(S.save, S.dados, { nivel: m.nivel });
 
       try {
         const Bp = new Batalha(S.dados.core, {});
-        S.pool = pool.montarPool(S.save, S.dados, S.chefe, Bp, { comTMs: !!m.comTMs });
+        S.pool = pool.montarPool(S.save, S.dados, S.chefe, Bp,
+          { comTMs: !!m.comTMs, nivel: m.nivel });
       } catch (e) { log("pool falhou: " + e.message); S.pool = null; }
 
       const n = m.nEnvs || 64;
