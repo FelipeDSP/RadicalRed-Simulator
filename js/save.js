@@ -99,7 +99,17 @@ function habReal(sp, alt, core) {
   if (!CRESC || !CRESC.habs) return null;
   const par = CRESC.habs[String(sp)];
   if (!par) return null;
-  const id = (alt && par[1]) ? par[1] : par[0];
+  /* bit = 1 significa "a OUTRA habilidade": ability2 quando a espécie tem, e a
+     OCULTA quando não tem. Descoberto comparando dois saves dele, antes e
+     depois de usar o item que troca habilidade: nas três espécies que ele
+     trocou (Quaquaval, Swampert, Primarina) a ability2 não existe e o bit 31
+     foi a 1 — e a única alternativa dessas três é a oculta (Moxie, Damp,
+     Liquid Voice). A regra anterior devolvia ability1 e dizia Torrent nas três.
+
+     Fica uma ambiguidade conhecida: para espécie que tem ability2 E oculta, um
+     bit não distingue as duas. Nenhuma das que ele trocou é assim, e quando
+     aparecer uma, o mesmo método de comparar saves resolve. */
+  const id = alt ? (par[1] || par[2] || par[0]) : par[0];
   return (core && core.abilities && core.abilities[id]) || null;
 }
 

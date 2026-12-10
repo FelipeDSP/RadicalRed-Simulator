@@ -25,7 +25,12 @@ const DADOS = fora("RR_DADOS", "../../monotype-app/dados");
 const MOTOR = fora("RR_MOTOR", "../../monotype-app/motor");
 /* Save da run em curso. Um lugar só para não haver duas respostas sobre qual é a
    run atual; os scripts aceitam outro caminho por argumento. */
-const SAVE_PADRAO = fora("RR_SAVE", "../PKM Radical Red [PT-BR] Golpes em Português.sav");
+/* A run DE VERDADE é a do mGBA. A cópia que vivia aqui dentro era de 09/12 e
+   ficou para trás: a party já não tem Lanturn (tem Feraligatr), a ordem mudou e
+   quatro Pokémon tiveram a habilidade trocada pelo item do jogo. Medir no
+   arquivo errado não dá erro nenhum — dá número errado, que é pior. */
+const SAVE_PADRAO = fora("RR_SAVE",
+  "../../mgba/PKM Radical Red [PT-BR] Golpes em Português.sav");
 
 /* aiFlags reais, extraídas da ROM em 09/12/2026 (gTrainers 0x0823EAC8, stride
  * 0x28, campo +0x1C). Dos 137 chefes do índice: 78 usam 0x7 e 58 usam 0x1.

@@ -14,7 +14,8 @@
  * O Python precisa de `done` para NÃO propagar valor entre episódios.
  */
 const path = require("path");
-const { carregar, acharChefe, variantesDe, MOTOR } = require("./dados.js");
+const { carregar, acharChefe, variantesDe, MOTOR, SAVE_PADRAO } = require("./dados.js");
+const fsx = require("fs");
 const { lerSave } = require("./save.js");
 const { comoEsta, candidatos } = require("./time.js");
 const { Ambiente, N_ACOES } = require("./env.js");
@@ -294,7 +295,17 @@ async function tratar(tipo, corpo) {
       S.dados = carregar();
       S.chefe = acharChefe(S.dados.chefes, m.chefe);
       if (!S.chefe) { enviar(1, { erro: "chefe não encontrado: " + m.chefe }); return; }
-      S.save = lerSave(path.resolve(m.save), S.dados.core);
+      /* Caminho relativo que não existe cai no SAVE_PADRAO.
+       *
+       * O padrão do lado Python era só o NOME do arquivo, resolvido contra o
+       * diretório do servidor — e apontava para uma cópia velha do save. Não dá
+       * erro: dá a party de ontem, com um Pokémon a menos e sem as habilidades
+       * trocadas, e todo número medido em cima disso é sobre um time que não
+       * existe mais. */
+      const pedido = path.resolve(m.save || "");
+      const caminho = (m.save && fsx.existsSync(pedido)) ? pedido : SAVE_PADRAO;
+      if (caminho !== pedido) log(`save "${m.save}" não existe; usando ${caminho}`);
+      S.save = lerSave(caminho, S.dados.core);
       S.variante = m.variante || 0;
       S.dificuldade = m.dificuldade != null ? m.dificuldade : 1;
       S.pocoes = m.pocoes === null ? null : (m.pocoes != null ? m.pocoes : 10);

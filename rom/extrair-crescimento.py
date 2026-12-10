@@ -30,7 +30,7 @@ ROM = (R.parent / "rom.gba").read_bytes()
 CORE = json.loads((R.parent / "monotype-app" / "dados" / "rr-core.json").read_text(encoding="utf-8"))
 
 BASE_STATS, STRIDE, OFF_TAXA = 0x17B9908, 28, 19
-OFF_HAB1, OFF_HAB2 = 22, 23
+OFF_HAB1, OFF_HAB2, OFF_OCULTA = 22, 23, 26   # +26 = oculta (181/181 conferem)
 EXP_TAB, N_NIVEIS = 0x253AE4, 101
 NOMES = ["Medium Fast", "Erratic", "Fluctuating", "Medium Slow", "Fast", "Slow"]
 SAIDA = R / "rom" / "crescimento.json"
@@ -74,10 +74,10 @@ for k in CORE["species"]:
     # quando o jogo da Volt Absorb, e Swampert virava Damp quando o jogo da
     # Torrent. Num ginasio eletrico, os dois erros sao enormes e em sentidos
     # opostos (Volt Absorb CURA; Damp bloquearia o Explosion do Electrode).
-    habs[k] = [ROM[o + OFF_HAB1], ROM[o + OFF_HAB2]]
+    habs[k] = [ROM[o + OFF_HAB1], ROM[o + OFF_HAB2], ROM[o + OFF_OCULTA]]
 
 SAIDA.write_text(json.dumps({
-    "fonte": {"gBaseStats": 0x097B9908, "stride": STRIDE, "offTaxa": OFF_TAXA, "offHab1": OFF_HAB1, "offHab2": OFF_HAB2,
+    "fonte": {"gBaseStats": 0x097B9908, "stride": STRIDE, "offTaxa": OFF_TAXA, "offHab1": OFF_HAB1, "offHab2": OFF_HAB2, "offOculta": OFF_OCULTA,
               "gExperienceTables": 0x08253AE4},
     "nomes": NOMES,
     "tabela": tabela,

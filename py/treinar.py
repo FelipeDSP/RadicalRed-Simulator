@@ -447,7 +447,9 @@ def treinar(args):
 
 def principal():
     p = argparse.ArgumentParser()
-    p.add_argument("--save", default="PKM Radical Red [PT-BR] Golpes em Português.sav")
+    p.add_argument("--save", default=None,
+                   help="caminho do .sav; sem isto, o servidor usa o SAVE_PADRAO "
+                        "do js/dados.js, que aponta para a run de verdade")
     p.add_argument("--chefe", default="Surge")
     p.add_argument("--variante", type=int, default=0,
                    help="qual entrada do índice usar quando o chefe tem várias condições de campo")
