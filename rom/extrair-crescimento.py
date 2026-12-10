@@ -30,6 +30,7 @@ ROM = (R.parent / "rom.gba").read_bytes()
 CORE = json.loads((R.parent / "monotype-app" / "dados" / "rr-core.json").read_text(encoding="utf-8"))
 
 BASE_STATS, STRIDE, OFF_TAXA = 0x17B9908, 28, 19
+OFF_HAB1, OFF_HAB2 = 22, 23
 EXP_TAB, N_NIVEIS = 0x253AE4, 101
 NOMES = ["Medium Fast", "Erratic", "Fluctuating", "Medium Slow", "Fast", "Slow"]
 SAIDA = R / "rom" / "crescimento.json"
@@ -52,6 +53,7 @@ for t, nome in enumerate(NOMES):
                  f"nv100={tabela[t][100]}")
 
 taxas = {}
+habs = {}
 fora = 0
 for k in CORE["species"]:
     sp = int(k)
@@ -64,13 +66,23 @@ for k in CORE["species"]:
         fora += 1
         continue
     taxas[k] = ROM[o + OFF_TAXA]
+    # HABILIDADES REAIS, nas posicoes da ROM.
+    #
+    # O campo `a` do rr-core.json esta na ordem [OCULTA, ability1, ability2], e o
+    # `habPadrao` do motor pega o indice 0 — ou seja, da a habilidade OCULTA a
+    # todo Pokemon do jogador. Medido contra o save: Lanturn virava Water Absorb
+    # quando o jogo da Volt Absorb, e Swampert virava Damp quando o jogo da
+    # Torrent. Num ginasio eletrico, os dois erros sao enormes e em sentidos
+    # opostos (Volt Absorb CURA; Damp bloquearia o Explosion do Electrode).
+    habs[k] = [ROM[o + OFF_HAB1], ROM[o + OFF_HAB2]]
 
 SAIDA.write_text(json.dumps({
-    "fonte": {"gBaseStats": 0x097B9908, "stride": STRIDE, "offTaxa": OFF_TAXA,
+    "fonte": {"gBaseStats": 0x097B9908, "stride": STRIDE, "offTaxa": OFF_TAXA, "offHab1": OFF_HAB1, "offHab2": OFF_HAB2,
               "gExperienceTables": 0x08253AE4},
     "nomes": NOMES,
     "tabela": tabela,
     "taxas": taxas,
+    "habs": habs,
 }, separators=(",", ":")), encoding="utf-8")
 
 cont = {}

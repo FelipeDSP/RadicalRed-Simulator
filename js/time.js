@@ -48,7 +48,13 @@ function comoEsta(save, dados) {
     ev: k.ev,
     mv: k.mv,
     item: core.items[k.item] || null,
-    hab: otim.habPadrao(k.sp),
+    /* A habilidade vem do SAVE, não do `habPadrao` do motor.
+     *
+     * O `a` do rr-core.json está na ordem [oculta, ability1, ability2] e o
+     * `habPadrao` devolve o índice 0 — a OCULTA — para todo Pokémon. O jogo dá
+     * ability1 ou ability2 conforme o bit 31 da palavra de IVs. Medido: 5 dos 6 do
+     * time dele estavam errados no simulador. `habReal` lê o bit do save. */
+    hab: k.hab || otim.habPadrao(k.sp),
     _origem: "party",
   }));
 }
@@ -96,7 +102,7 @@ function candidatos(save, dados, chefe, B, opts = {}) {
       ev: [0, 0, 0, 0, 0, 0],
       mv,
       item: opts.item !== undefined ? opts.item : null,
-      hab: otim.habPadrao(c.fid),
+      hab: habReal(c.fid, c.altHab || 0, core) || otim.habPadrao(c.fid),
       _origem: c.onde,
       _base: c.base,
       _nome: s.k || s.n,

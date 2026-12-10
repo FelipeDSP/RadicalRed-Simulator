@@ -16,6 +16,7 @@
  */
 const path = require("path");
 const { formaFinal } = require("./time.js");
+const { habReal } = require("./save.js");
 const { MOTOR } = require("./dados.js");
 const G = require(path.join(MOTOR, "golpes.js"));
 
@@ -66,7 +67,8 @@ function montarPool(save, dados, chefe, B, opts = {}) {
     if (!SP[fid]) continue;
     const ant = vistos.get(fid);
     if (ant && ant.origem === "party") continue;
-    vistos.set(fid, { sp: fid, origem: k.onde, iv: k.iv, nat: k.nat });
+    vistos.set(fid, { sp: fid, origem: k.onde, iv: k.iv, nat: k.nat,
+                      altHab: k.altHab || 0 });
   }
 
   const mons = [];
@@ -95,6 +97,10 @@ function montarPool(save, dados, chefe, B, opts = {}) {
       golpes,
       iv: v.iv.every((x) => x === 31) ? v.iv : [31, 31, 31, 31, 31, 31],
       nat: v.nat,
+      /* a habilidade que o JOGO dá, não a oculta que o `habPadrao` devolveria.
+         O bit vem do save e a evolução o mantém. */
+      hab: habReal(v.sp, v.altHab, core),
+      altHab: v.altHab,
     });
   }
   mons.sort((a, b) => b.bst - a.bst);
@@ -189,7 +195,7 @@ function buildGuloso(pool, dados, chefe, B, rnd, ruido = 0) {
   const escolhidos = ordem.slice(0, Math.min(6, ordem.length));
   return escolhidos.map((i) => {
     const m = pool.mons[i];
-    const base = new Mon(B.C, { sp: m.sp, lv: pool.nivel, mv: [], hab: dados.otim.habPadrao(m.sp) });
+    const base = new Mon(B.C, { sp: m.sp, lv: pool.nivel, mv: [], hab: m.hab || dados.otim.habPadrao(m.sp) });
     const notas = m.golpes.map((mv) => {
       const g = { ...dados.core.moves[mv], pp: dados.core.moves[mv].pp, id: mv };
       let soma = 0;
@@ -207,7 +213,7 @@ function paraCfg(build, pool, dados) {
     const m = pool.mons[b.mon];
     return {
       sp: m.sp, lv: pool.nivel, nat: m.nat, iv: m.iv, ev: [0, 0, 0, 0, 0, 0],
-      mv: b.golpes, item: null, hab: otim.habPadrao(m.sp),
+      mv: b.golpes, item: null, hab: m.hab || otim.habPadrao(m.sp),
       _nome: m.nome, _origem: m.origem,
     };
   });

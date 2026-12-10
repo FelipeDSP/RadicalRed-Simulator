@@ -79,6 +79,30 @@ function nivelDeExp(sp, exp) {
   return 1;
 }
 
+/**
+ * A habilidade que o JOGO dá a este Pokémon.
+ *
+ * Não é a do `habPadrao` do motor. O campo `a` do `rr-core.json` está na ordem
+ * [OCULTA, ability1, ability2] e o `habPadrao` devolve o índice 0 — a oculta —
+ * para todo mundo. O jogo escolhe entre ability1 e ability2 pelo bit 31 da
+ * palavra de IVs (o `altAbility` da gen 3), e cai em ability1 quando a espécie
+ * não tem a segunda.
+ *
+ * Medido no save dele: o simulador dava Water Absorb ao Lanturn (o jogo dá Volt
+ * Absorb, que CURA com golpe elétrico) e Damp ao Swampert (o jogo dá Torrent, e
+ * Damp bloquearia o Explosion do Electrode). Num ginásio elétrico, os dois erros
+ * são grandes e em sentidos opostos.
+ *
+ * O PID não entra nisso: forçar o bit 0 dele não mudou nada no jogo.
+ */
+function habReal(sp, alt, core) {
+  if (!CRESC || !CRESC.habs) return null;
+  const par = CRESC.habs[String(sp)];
+  if (!par) return null;
+  const id = (alt && par[1]) ? par[1] : par[0];
+  return (core && core.abilities && core.abilities[id]) || null;
+}
+
 /** experiência mínima para um nível — o inverso, usado ao escrever no save */
 function expDeNivel(sp, nivel) {
   if (!CRESC) return null;
@@ -186,6 +210,9 @@ function lerSave(caminho, core) {
       lv: sb1.bytes[o + 84],
       nat: sb1.dv.getUint32(o, true) % 25,
       iv: lerIvs(sb1.dv, o + 72),
+      /* bit 31 da palavra de IVs = altAbility (gen 3) */
+      altHab: (sb1.dv.getUint32(o + 72, true) >>> 31) & 1,
+      hab: habReal(sp, (sb1.dv.getUint32(o + 72, true) >>> 31) & 1, core),
       ev: [...sb1.bytes.slice(o + 56, o + 62)],
       mv: [0, 1, 2, 3].map((k) => sb1.dv.getUint16(o + 44 + 2 * k, true)).filter(golpeOk),
       item: sb1.dv.getUint16(o + 34, true),
@@ -216,6 +243,8 @@ function lerSave(caminho, core) {
       exp: pc.dv.getUint32(o + 32, true),
       nat: pc.dv.getUint32(o, true) % 25,
       iv: lerIvs(pc.dv, o + 54),
+      altHab: (pc.dv.getUint32(o + 54, true) >>> 31) & 1,
+      hab: habReal(sp, (pc.dv.getUint32(o + 54, true) >>> 31) & 1, core),
       ev: [0, 0, 0, 0, 0, 0],         // Minimal Grinding Mode: EV desativado
       mv: [],                         // ver GAP CONHECIDO no topo do arquivo
       item: pc.dv.getUint16(o + 30, true),
@@ -227,4 +256,4 @@ function lerSave(caminho, core) {
   return { nome, tid, modos, party, caixas, todos: [...party, ...caixas] };
 }
 
-module.exports = { lerSave, nivelDeExp, expDeNivel, PASSO_BOX, PASSO_PARTY, SLOTS_PC };
+module.exports = { lerSave, habReal, nivelDeExp, expDeNivel, PASSO_BOX, PASSO_PARTY, SLOTS_PC };
