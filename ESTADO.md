@@ -43,7 +43,18 @@ node js/ler-save.js                      # o que o leitor extrai do save
 node js/equiv.test.js                    # GUARDA: o ambiente == o motor, turno a turno
 .venv/Scripts/python.exe py/treinar.py --chefe Surge --time comoEsta --passos 0
 .venv/Scripts/python.exe py/populacao.py --chefe Surge --redes 12 --painel 8731
+
+# fidelidade da IA — precisam da ROM em ../../rom.gba e de fotos em ram/
+.venv/Scripts/python.exe rom/exportar-gabarito.py    # notas exatas -> gabarito.json
+.venv/Scripts/python.exe rom/dano_foto.py --lote     # dano exato -> dano-gabarito.json
+node js/calibrar-gabarito.js             # erro de nota por EFEITO de golpe
+node js/calibrar-dano.js                 # erro de dano, e quem elege o maior dano
+CALIBRADA=1 RESUMIR=1 node js/comparar-ia.js   # acerto de golpe e o TETO da métrica
+.venv/Scripts/python.exe rom/sondar-habilidade.py ram/foto-007.txt   # o que uma habilidade faz
 ```
+
+Os quatro guardas, todos passando hoje: `equiv.test.js` 60/60, `rede.test.js`
+300/300, `conselho.test.js` 587/587, `ponte.test.js` 482/482.
 
 Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build).
 
@@ -51,37 +62,110 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
-**A IA da ROM executa no simulador e reproduz 87,5% das notas reais.**
+**As notas exatas da ROM viraram GABARITO, e o port subiu de 57,2% para 69,8%
+de acerto de golpe, com teto de 88,5%** — 79% do alcançável, contra 69% antes.
 
-`rom/despejar-ram.lua` fotografa EWRAM no instante em que `aiState` vira 2.
-`rom/ia_foto.py` roda uma foto, `rom/ia_lote.py` roda todas e soma.
+O caminho: cada foto da RAM traz quatro notas que a IA da ROM atribuiu de
+verdade. `rom/exportar-gabarito.py` junta 31 situações / 124 notas em
+`gabarito.json`, e `js/calibrar-gabarito.js` compara nota a nota com o port,
+**agrupando o erro por efeito de golpe** — porque a IA da ROM faz `switch` no
+campo `effect`, então o erro vem em família e cada conserto vale para os 171
+chefes de uma vez.
 
-Resultado em 20 fotos (Erika, Bugsy e um NPC — nove Pokémon diferentes):
+O que isso achou, com número:
+
+| medida | antes | agora |
+|---|---|---|
+| notas idênticas ao gabarito | 78/124 (62,9%) | **89/124 (71,8%)** |
+| erro médio por nota | 2,18 pontos | **1,66 pontos** |
+| acerto de golpe (decisões reais) | 57,2% | **69,8%** (teto 88,5%) |
+| erro de dano contra a ROM | não havia medida | **11,4%** |
+
+### A família de PREPARO: +5 que o port não dava
+
+Medido sem exceção na amostra: Bulk Up 105 em 4 de 4, Swords Dance 105 em 2 de
+2, Growl, Tearful Look, Attract e Swagger 105. O port já tinha esse `+5`, mas
+**só no Calm Mind** — a regra era da família inteira e estava aplicada a um
+membro só. Entraram os efeitos 50, 208, 18, 120 e 118 (`PREPARO` no
+`ia-calibrada.js`), e mais dois de amostra unica: Captivate (61) a `-10` e Odor
+Sleuth (113) a `-9`.
+
+O `+5` vai **incondicional**: a condição que o Calm Mind tem seria extrapolação
+alem do que 11 notas mostram.
+
+### Sharpness: achada medindo, não lembrando
+
+Depois disso, o erro que sobrava concentrou nos efeitos 0 e 127, e nele o desvio
+era sempre ±8 ou ±9 — o bônus de "maior dano". Não era regra errada: era o
+**ranking de dano** discordando. O par invertido aparece limpo no Vikavolt, onde
+a ROM dá o +8 ao Hidden Power e o port dá ao Volt Switch.
+
+Para medir isso nasceu o **gabarito de DANO**: `rom/dano_foto.py` chama
+`CalcFinalAIMoveDamage` (0x090DE740) sobre a foto da RAM — estado verdadeiro,
+não reconstruído — e `js/calibrar-dano.js` compara. Ali o motor aparecia em
+0,65-0,70x contra a ROM nos três golpes do Kleavor e no Tachyon Cutter do Iron
+Crown. Os dois têm **Sharpness**, e 1/1,5 = 0,667.
+
+Faltava a lista de golpes de corte, e ela **não está nas flags** de
+`gBattleMoves + 8`: X-Scissor (corte) e Waterfall (não) têm flags idênticas,
+`0x0000A013` (ver `rom/extrair-flags.py`, guardado como beco). O que funcionou
+foi não procurar a lista e **perguntar a ROM**: `rom/sondar-habilidade.py` roda
+o cálculo de dano dela duas vezes, uma com a habilidade e outra com Illuminate
+no lugar, e lê o efeito na razão.
 
 ```
-=== 70/80 notas idênticas (87,5%) ===
-  Delcatty / Kleavor / Araquanid / Cryogonal   100%
-  Scizor 91,7% · Vikavolt 83,3% · Scyther 83,3%
-  Linoone 75% · Ogerpon-Cornerstone 66,7%
+721 golpes com poder testados · 29 mudaram · todos em 1,5x
+Leaf Blade 70->106 · Psycho Cut 55->83 · Aerial Ace 48->70 · ...
 ```
 
-Para comparar: o port em JS acerta **57,2%** com teto de 82,5%. Isto **passa do
-teto** porque não é comparação estatística — é o código da ROM rodando.
+A dispersão da tabela (1,36-1,62) é arredondamento de inteiro em dano pequeno,
+não variação da regra. A lista ficou em `rom/golpes-corte.json`, a correção em
+`js/correcoes.js`, e entra no treino pela flag `sharpness`.
+
+**Quanto isso muda:** 3 slots de chefe têm Sharpness + golpe de corte na tabela
+original, mas **66 slots em 49 dos 171 chefes carregam golpe de corte** — e no
+randomizer do dono a espécie muda, logo a habilidade também. O 3 é o piso, o 66
+é a exposição real.
+
+### O lote de foto `estado0` envenena a medida de DANO
+
+As fotos de `ram/estado0/` saem em `aiState == 0`. Para as NOTAS os dois lotes
+empatam dentro do ruído (68,8% no lote bom contra 75,0% no estado0, amostras de
+80 e 44 notas). Para o DANO não: misturando, o erro médio é 15,9% e aparece uma
+família de 2,0x em Quagsire, Passimian e Iron Crown; **só com o lote bom o erro
+cai para 11,4% e essa família desaparece**. O estado dos combatentes MUDA entre
+os dois instantes (o byte em `+0x18` sai 6 num lote e 20 no outro).
+
+Então o caso agora carrega o lote, e quem mede escolhe: `LOTE=ram` (padrão no
+dano), `LOTE=estado0`, `LOTE=todos`.
 
 ## Próximo passo
 
-**Explicar as 10 divergências.** Elas têm padrão: a execução sai sempre MAIS
-BAIXA, e sempre nos bônus de `+2` e `+9` — "esse golpe mata" e "esse é o maior
-dano".
+**Fechar o ranking de dano.** O motor elege o mesmo golpe de maior dano que a
+ROM em **15/19 (78,9%)** das situações do lote bom, e cada divergência dessas
+custa o bônus de +9 na nota — e às vezes a decisão.
 
-```
-Ogerpon  Power Whip    ROM 109  execução 100
-Ogerpon  Ivy Cudgel    ROM 109  execução 100
-Vikavolt Volt Switch   ROM  76  execução  91
-Scizor   Rock Smash    ROM 102  execução 100
-Scyther  Aerial Ace    ROM 102/109  execução 100
-Linoone  Odor Sleuth   ROM  91  execução  90
-```
+As famílias que sobraram, com a razão motor/ROM medida:
+
+| família | razão | o que parece ser |
+|---|---|---|
+| Hidden Power (Vikavolt vs Swampert) | 0,24x | o motor usa o tipo guardado; a ROM calcula pelos IVs. 4x contra Swampert se for Grass |
+| Water Bubble (Araquanid) | 0,34x | a habilidade dobra golpe de Water e o motor não a tem |
+| Secret Sword (Iron Crown) | 2,91x | golpe especial que usa a Defesa do alvo |
+| Fling (Passimian) | 0,13x | poder depende do item na mão |
+
+**A ferramenta para resolver as três primeiras já existe e é a mesma:**
+`rom/sondar-habilidade.py --hab <id>` responde o que qualquer habilidade faz com
+qualquer golpe, dito pela ROM. Rodar para Water Bubble (id de Araquanid),
+Technician (Scizor, Scyther) e Strong Jaw (Feraligatr) fecha a família de
+habilidade sem adivinhar nada. Hidden Power exige achar onde a ROM guarda o tipo
+derivado dos IVs.
+
+**Também vale testar:** a ROM compara os danos **já limitados ao HP do alvo**
+(`CalcFinalAIMoveDamage` limita antes de devolver), e o port compara o dano cru,
+premiando o excesso de um golpe que mata. No lote bom as duas formas deram o
+mesmo (15/19), então não há evidência ainda — mas com mais fotos isso se decide,
+e `js/calibrar-dano.js` já imprime as duas linhas.
 
 ### Hipótese já TESTADA e REFUTADA
 
@@ -90,7 +174,11 @@ pontuar (`aiState == 0`) reproduziria melhor."
 
 **Falso.** Medido com 11 fotos novas: caiu de **87,5% para 54,5%**. No estado 0
 o jogo ainda não montou o que a IA usa, e a foto sai pobre. O coletor voltou a
-fotografar em `aiState == 2`. As fotos do experimento ficaram em `ram/estado0/`.
+fotografar em `aiState == 2`. As fotos do experimento ficaram em `ram/estado0/`
+e hoje servem de contraste — ver o lote `estado0` acima.
+
+"A lista de golpes de corte está nas flags de `gBattleMoves + 8`." **Falso**,
+X-Scissor e Waterfall têm flags idênticas.
 
 ### O que ainda não foi testado
 
@@ -104,12 +192,10 @@ fotografar em `aiState == 2`. As fotos do experimento ficaram em `ram/estado0/`.
 
 ### Depois disso
 
-Gerar notas exatas em lote e **recalibrar o `ia-calibrada.js`** contra elas.
-Rodar o interpretador dentro do treino é inviável (milhões de decisões a ~10
-mil instruções cada), mas gerar alguns milhares de exemplos exatos e ajustar as
-regras do port é — e vale para os 171 chefes.
+Mais fotos. O gabarito tem 31 situações e **9 Pokémon atacantes**; o que ele
+não cobre não dá para consertar. Perder a luta rende mais fotos que ganhar, e
+chefe diferente rende família de efeito diferente.
 
----
 
 ## Engenharia reversa — o que já está provado
 
@@ -187,7 +273,7 @@ Descoberto comparando dois saves antes e depois do item do jogo.
 Ambiguidade conhecida: espécie com ability2 **e** oculta não se distingue com um
 bit só. Quando aparecer uma, `js/diff-save.js` resolve.
 
-### Seis divergências propositais em relação ao `batalha.js`
+### Sete divergências propositais em relação ao `batalha.js`
 
 Cada uma é correção medida, ligada por padrão, desligável por flag. O
 `equiv.test.js` desliga todas e exige log idêntico.
@@ -200,6 +286,7 @@ Cada uma é correção medida, ligada por padrão, desligável por flag. O
 | `mega` | o motor não tem Mega Evolução; 94 Pokémon de chefe usam |
 | `terreno` | golpes com regra própria de terreno |
 | `freezeDry` | Freeze-Dry conta **2×** contra Water, não 0,5× |
+| `sharpness` | Sharpness dá **1,5×** em golpe de corte; o motor não tem a habilidade |
 
 ---
 
@@ -208,12 +295,15 @@ Cada uma é correção medida, ligada por padrão, desligável por flag. O
 | o quê | valor | contra o quê |
 |---|---|---|
 | ambiente == motor | **60/60** logs idênticos | `equiv.test.js` |
-| rede em JS == PyTorch | **400/400** ações | `rede.test.js` |
+| rede em JS == PyTorch | **300/300** ações, erro de logit 7×10⁻⁶ | `rede.test.js` |
 | ponte de estado | **1917/1917** decisões | `conselho.test.js` |
 | protocolo de arquivo | **1440/1440** decisões | `ponte.test.js` |
 | time do chefe == jogo | **30/30** campos (3 Pokémon) | diário da ponte |
 | struct de golpe == dado | **8 campos × 1003 golpes** | `ia_rom.py` |
-| **IA: acerto de golpe** | **57,2%**, teto **82,5%** | 6413 decisões reais |
+| **IA: acerto de golpe** | **69,8%**, teto **88,5%** | 29 decisões fechadas |
+| IA: notas == gabarito | **89/124 (71,8%)**, erro 1,66 ponto | `calibrar-gabarito.js` |
+| dano do motor == da ROM | erro **11,4%**; mesmo maior-dano em **15/19** | `calibrar-dano.js` |
+| golpes de corte (Sharpness) | **29**, todos em 1,5× | `sondar-habilidade.py` |
 | IA sem calibrar | 34,9% | idem |
 | editor de save | 28/28 checksums | `escrever-save.js` |
 
@@ -261,6 +351,30 @@ importa, e por isso o passo atual é executá-la da ROM.
    0x001E83" enquanto as duas antigas passavam.
 9. **A party da run tem Pokémon com habilidade trocada pelo item.** Sempre ler
    do save, nunca do `habPadrao` do motor (que devolve a **oculta**).
+10. **Par rede/casos envelhece com o treino rodando.** O `rede.test.js` deu
+    198/300 com a rede e os casos aparentemente certos, e o aviso dele apontava
+    para a outra armadilha (casos de outro checkpoint) — que não era o caso. O
+    treino em curso **reescreveu** `melhor-rede.pt` entre uma geração e outra: o
+    caminho estava certo, a rede não era mais a mesma. Hoje `gerar-casos.py`
+    grava o `sha1` do `.pt` e exporta a rede do MESMO `.pt` ao lado dos casos, e
+    o teste acusa "PAR VELHO" em vez de "DIVERGÊNCIA".
+11. **O lote de foto não é detalhe.** As fotos de `ram/estado0/` dão dano 2,0×
+    fora em três atacantes, e a média junta ficava 15,9% em vez de 11,4%. Sem
+    separar o lote, isso se lê como erro da fórmula do motor. Toda medida sobre
+    fotos declara de qual lote veio.
+12. **Patch sem `assert` não avisa que não aplicou.** Já era a armadilha 6, e
+    repetiu aqui: um `str.replace` que não casou deixou o arquivo intacto, o
+    script imprimiu "ok" e o relatório saiu sem a seção nova. Todo patch confere
+    o que gravou — por asserção antes, ou lendo depois.
+13. **`abilities` e `items` do `rr-core.json` são STRINGS, não objetos.**
+    `core.abilities[id].n` devolve `undefined` e imprime `?199`. Isso parecia
+    indicar que os Pokémon do gabarito estavam sendo montados sem habilidade — e
+    não estavam; era só o print. Custou uma rodada de investigação em cima de
+    nada.
+14. **A lista de golpes de corte não está nas flags do `gBattleMoves`.**
+    X-Scissor e Waterfall têm flags idênticas (`0x0000A013`). Procurar bit ali é
+    tempo perdido; o que funciona é `rom/sondar-habilidade.py`, que pergunta à
+    ROM rodando o cálculo de dano com e sem a habilidade.
 
 ---
 
@@ -273,7 +387,11 @@ importa, e por isso o passo atual é executá-la da ROM.
   ROM. 1/24 e ×1,5 seguem como suposição. `rom/registrar-dano.lua` +
   `js/conferir-dano-real.js` medem isso a partir de batalha real — falta coletar.
 - **Desvio de ~2,1×** motor-vs-ROM nos golpes Grass do Electrode-Hisui, sem
-  causa encontrada. Stats, habilidade e efetividade descartados.
+  causa encontrada. Stats, habilidade e efetividade descartados. **Agora há
+  ferramenta:** `rom/sondar-habilidade.py` sobre uma foto com esse Pokémon diz,
+  pela própria ROM, se é a habilidade — foi assim que a Sharpness apareceu.
+- **Hidden Power**: o motor usa o tipo guardado no golpe, a ROM calcula pelos
+  IVs. Mede 0,24× contra Swampert. Falta achar onde a ROM guarda o tipo.
 - **Golpes do Pokémon na caixa**: os 6 bytes em `+38..+43` não decodificam.
 - **Automação de botões** no mGBA: desligada. Navega menu às cegas e falhou duas
   vezes. `rede_auto(true)` religa.
@@ -292,11 +410,19 @@ js/escrever-save.js aplica no .sav o que o simulador escolheu
 js/diff-save.js     acha onde o jogo guarda algo, comparando dois saves
 js/quem-trabalha.js quanto cada Pokémon do build realmente faz
 js/quanto-importa.js quanto a vitória depende da IA estar certa
+js/correcoes.js     correções medidas sobre o motor (Sharpness); o motor não muda
+js/gabarito-mon.js  monta um Mon do motor a partir do estado cru de uma foto
+js/calibrar-gabarito.js  nota a nota contra a ROM, erro agrupado por EFEITO
+js/calibrar-dano.js      dano contra a ROM, e quem elege o maior dano
 py/treinar.py       PPO com máscara, currículo e avaliação limpa
 py/populacao.py     N redes, cada uma com time próprio, com seleção e mutação guiada
 rom/thumb.py        interpretador ARMv4T com rastreio de procedência
-rom/ia_exata.py     RODA os scripts da IA da ROM          <- passo atual
-rom/ia_oraculo.py   valida contra as notas capturadas     <- o teste que decide
+rom/ia_exata.py     RODA os scripts da IA da ROM
+rom/ia_oraculo.py   valida contra as notas capturadas
+rom/ia_foto.py      roda a IA da ROM sobre uma foto da RAM
+rom/dano_foto.py    roda o CÁLCULO DE DANO da ROM sobre a foto
+rom/sondar-habilidade.py  pergunta à ROM o que uma habilidade faz  <- a ferramenta
+rom/extrair-flags.py      beco sem saída, guardado para não repetir
 rom/*.lua           scripts de mGBA (coletor e conselho)
 replay/painel.html  painel ao vivo
 ```

@@ -8,6 +8,7 @@ outra acusa divergencia enorme e parece bug do forward em JS — aconteceu.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -53,8 +54,21 @@ while len(casos) < N:
         })
     lote = arena.passo(acts.numpy().astype(np.uint8))
 
+import hashlib  # noqa: E402
+
 saida.write_text(json.dumps({
     "origem": str(alvo),
+    "sha1": hashlib.sha1(alvo.read_bytes()).hexdigest(),
+    "mtime": alvo.stat().st_mtime,
     "casos": casos,
 }, separators=(",", ":")), encoding="utf-8")
 print(f"{len(casos)} casos de {alvo.parent.name}/{alvo.name} -> {saida.name}")
+
+par = saida.with_suffix(".rede.json")
+sub = subprocess.run([sys.executable, str(Path(__file__).with_name("exportar-rede.py")),
+                      str(alvo), str(par)], capture_output=True, text=True)
+if sub.returncode == 0:
+    print(f"rede do mesmo .pt -> {par.name}")
+    print(f"confira com:  node js/rede.test.js {par.name} {saida.name}")
+else:
+    print(f"não exportei a rede do par: {sub.stderr.strip()[:120]}")

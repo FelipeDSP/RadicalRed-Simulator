@@ -50,7 +50,24 @@ const EF = {
   AIR_SLASH: 31, ROOST: 32, PARALISA: 67, PSIQUICO: 72,
   SLEEP_TALK: 97, CHARGE_BEAM: 110, PIVO: 127, CALM_MIND: 211,
   SONO: 1,
+  /* achados pelo GABARITO (notas exatas da ROM, extraídas de fotos da RAM —
+     ver rom/exportar-gabarito.js e js/calibrar-gabarito.js). Antes destes, o
+     port dava 100 em todos eles e a ROM dava outra coisa, sempre a mesma. */
+  SWORDS_DANCE: 50, BULK_UP: 208, ATAQUE_MENOS: 18, ATTRACT: 120,
+  CAPTIVATE: 61, ODOR_SLEUTH: 113, SWAGGER: 118,
 };
+
+/* Família de PREPARAÇÃO: a ROM dá +5 e o port dava 0.
+ *
+ * Medido no gabarito, sem exceção na amostra: Bulk Up 105 em 4 de 4,
+ * Swords Dance 105 em 2 de 2, Growl e Tearful Look 105, Attract 105. O
+ * `CALM_MIND` já tinha esse +5 no port, mas só ele — a regra era da família
+ * inteira e estava aplicada a um membro só.
+ *
+ * Amostra pequena (11 notas), então o +5 vai INCONDICIONAL: inventar a
+ * condição do Calm Mind aqui seria extrapolar além do que o dado mostra. */
+const PREPARO = new Set([EF.SWORDS_DANCE, EF.BULK_UP, EF.ATAQUE_MENOS, EF.ATTRACT,
+                         EF.SWAGGER]);
 
 class IACalibrada extends IA {
   /** @param B a Batalha, de onde vêm dano e velocidade (o IA base só tem Calc) */
@@ -138,7 +155,15 @@ class IACalibrada extends IA {
       }
       case EF.SONO:
         return def.status ? nota - 10 : nota + 8;
+      /* Captivate 90 e Odor Sleuth 91, uma amostra cada. Entram porque o desvio
+         é grande (-10 e -9) e o port dava 100 nos dois; se mais dado mostrar
+         outra coisa, o gabarito acusa. */
+      case EF.CAPTIVATE:
+        return nota - 10;
+      case EF.ODOR_SLEUTH:
+        return nota - 9;
       default:
+        if (PREPARO.has(ef)) return nota + 5;
         return nota;
     }
   }

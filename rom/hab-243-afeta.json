@@ -1,0 +1,211 @@
+{
+ "habilidade": "Sharpness",
+ "id": 243,
+ "foto": "foto-007.txt",
+ "inerte": 89,
+ "golpes": [
+  {
+   "id": 15,
+   "n": "Cut",
+   "base": 14,
+   "com": 22,
+   "razao": 1.571
+  },
+  {
+   "id": 75,
+   "n": "Razor Leaf",
+   "base": 44,
+   "com": 65,
+   "razao": 1.477
+  },
+  {
+   "id": 163,
+   "n": "Slash",
+   "base": 27,
+   "com": 41,
+   "razao": 1.519
+  },
+  {
+   "id": 206,
+   "n": "False Swipe",
+   "base": 16,
+   "com": 24,
+   "razao": 1.5
+  },
+  {
+   "id": 210,
+   "n": "Fury Cutter",
+   "base": 12,
+   "com": 17,
+   "razao": 1.417
+  },
+  {
+   "id": 314,
+   "n": "Air Cutter",
+   "base": 22,
+   "com": 33,
+   "razao": 1.5
+  },
+  {
+   "id": 332,
+   "n": "Aerial Ace",
+   "base": 48,
+   "com": 70,
+   "razao": 1.458
+  },
+  {
+   "id": 348,
+   "n": "Leaf Blade",
+   "base": 70,
+   "com": 106,
+   "razao": 1.514
+  },
+  {
+   "id": 356,
+   "n": "Air Slash",
+   "base": 27,
+   "com": 40,
+   "razao": 1.481
+  },
+  {
+   "id": 366,
+   "n": "Cross Poison",
+   "base": 27,
+   "com": 41,
+   "razao": 1.519
+  },
+  {
+   "id": 387,
+   "n": "Night Slash",
+   "base": 13,
+   "com": 20,
+   "razao": 1.538
+  },
+  {
+   "id": 391,
+   "n": "Psycho Cut",
+   "base": 55,
+   "com": 83,
+   "razao": 1.509
+  },
+  {
+   "id": 397,
+   "n": "Shadow Claw",
+   "base": 31,
+   "com": 47,
+   "razao": 1.516
+  },
+  {
+   "id": 400,
+   "n": "X-Scissor",
+   "base": 23,
+   "com": 35,
+   "razao": 1.522
+  },
+  {
+   "id": 455,
+   "n": "Razor Shell",
+   "base": 22,
+   "com": 33,
+   "razao": 1.5
+  },
+  {
+   "id": 543,
+   "n": "Sacred Sword",
+   "base": 35,
+   "com": 53,
+   "razao": 1.514
+  },
+  {
+   "id": 548,
+   "n": "Secret Sword",
+   "base": 11,
+   "com": 15,
+   "razao": 1.364
+  },
+  {
+   "id": 611,
+   "n": "Solar Blade",
+   "base": 48,
+   "com": 72,
+   "razao": 1.5
+  },
+  {
+   "id": 697,
+   "n": "Behemoth Blade",
+   "base": 19,
+   "com": 28,
+   "razao": 1.474
+  },
+  {
+   "id": 748,
+   "n": "Sonic Slash",
+   "base": 63,
+   "com": 94,
+   "razao": 1.492
+  },
+  {
+   "id": 750,
+   "n": "Stone Axe",
+   "base": 19,
+   "com": 27,
+   "razao": 1.421
+  },
+  {
+   "id": 754,
+   "n": "Ceaseless Edge",
+   "base": 13,
+   "com": 18,
+   "razao": 1.385
+  },
+  {
+   "id": 770,
+   "n": "Bitter Blade",
+   "base": 8,
+   "com": 13,
+   "razao": 1.625
+  },
+  {
+   "id": 771,
+   "n": "Aqua Cutter",
+   "base": 20,
+   "com": 30,
+   "razao": 1.5
+  },
+  {
+   "id": 784,
+   "n": "Kowtow Cleave",
+   "base": 16,
+   "com": 25,
+   "razao": 1.562
+  },
+  {
+   "id": 789,
+   "n": "Population Bomb",
+   "base": 54,
+   "com": 78,
+   "razao": 1.444
+  },
+  {
+   "id": 805,
+   "n": "Psyblade",
+   "base": 63,
+   "com": 94,
+   "razao": 1.492
+  },
+  {
+   "id": 816,
+   "n": "Tachyon Cutter",
+   "base": 8,
+   "com": 12,
+   "razao": 1.5
+  },
+  {
+   "id": 822,
+   "n": "Mighty Cleave",
+   "base": 27,
+   "com": 41,
+   "razao": 1.519
+  }
+ ]
+}

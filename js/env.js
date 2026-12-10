@@ -21,6 +21,7 @@ const { Batalha, Mon } = require(path.join(MOTOR, "batalha.js"));
 const { Campo, campoDoChefe } = require(path.join(MOTOR, "campo.js"));
 const { Otimizador } = require(path.join(MOTOR, "otimizador.js"));
 const { criarRng } = require("./rng.js");
+const correcoes = require("./correcoes.js");
 const { flagsDoChefe } = require("./dados.js");
 const { calibrada } = require("./ia-calibrada.js");
 const { mapearMegas, formaMega } = require("./mega.js");
@@ -84,6 +85,12 @@ class Ambiente {
        * aplica os 0,5x da tabela de Ice. `freezeDry: false` desliga, e é o que o
        * equiv.test usa. */
       freezeDry: true,
+      /* Sharpness: 1,5x em golpe de corte. O motor não tem a habilidade, e o
+       * comparador de dano mostrou o motor em 1/1,5 contra a ROM nos três
+       * golpes do Kleavor e no Tachyon Cutter do Iron Crown. A lista dos 29
+       * golpes de corte foi medida na própria ROM (rom/sondar-habilidade.py).
+       * `sharpness: false` desliga, e é o que o equiv.test usa. */
+      sharpness: true,
       /* "continua" (padrão) ou "degraus" (a versão por faixas) */
       recompensa: "continua" }, cfg);
     this._megas = mapearMegas(core);
@@ -130,6 +137,7 @@ class Ambiente {
     else if (this.cfg.iaCalibrada) this.B.ia = calibrada(this.B);
     if (this.cfg.recuoFaltante !== false) this._corrigirRecuo();
     if (this.cfg.freezeDry !== false) this._corrigirFreezeDry();
+    if (this.cfg.sharpness !== false) correcoes.sharpness(this.B);
     if (this.cfg.terreno) terreno.instalar(this.B);
     this.meu = this.cfg.cfgTime.map((c) => new Mon(this.B.C, c));
     this.ia = this._timeChefe();

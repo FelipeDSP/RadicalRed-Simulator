@@ -14,3 +14,7 @@ node_modules/
 casos-rede.json
 ponte/
 ram/
+
+# par rede/casos: gerado junto pelo py/gerar-casos.py, 1,6 MB, amarrado a um .pt
+# que o treino reescreve. Regenerar é mais barato e mais seguro que versionar.
+casos-rede.rede.json

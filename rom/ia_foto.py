@@ -92,6 +92,34 @@ def carregar_foto(caminho: Path):
     return mem, ia, btype, notas_anexas
 
 
+def ler_mon(mem, banco):
+    """O estado completo de um combatente, do `gBattleMons` da foto.
+
+    Mora aqui, e nao em quem exporta, porque tanto o gabarito de NOTAS
+    (exportar-gabarito.py) quanto o de DANO (dano_foto.py) precisam do mesmo
+    estado, e as duas copias divergiriam em silencio.
+    """
+    o = GBATTLEMONS + banco * STRIDE
+    return {
+        "sp": mem.ler(o + 0x00, 2),
+        "lv": mem.ler(o + 0x2A, 1),
+        "st": {
+            "atk": mem.ler(o + 0x02, 2), "def": mem.ler(o + 0x04, 2),
+            "spe": mem.ler(o + 0x06, 2), "spa": mem.ler(o + 0x08, 2),
+            "spd": mem.ler(o + 0x0A, 2),
+        },
+        "mv": [mem.ler(o + 0x0C + 2 * k, 2) for k in range(4)],
+        "pp": [mem.ler(o + 0x24 + k, 1) for k in range(4)],
+        "hab": mem.ler(o + 0x20, 1),
+        "tipos": [mem.ler(o + 0x21, 1), mem.ler(o + 0x22, 1)],
+        # a ROM guarda 6 como neutro; o lado JS converte
+        "stages": [mem.ler(o + 0x18 + k, 1) for k in range(8)],
+        "hp": mem.ler(o + 0x28, 2), "maxhp": mem.ler(o + 0x2C, 2),
+        "item": mem.ler(o + 0x2E, 2),
+        "status": mem.ler(o + 0x4C, 4),
+    }
+
+
 def notas_gravadas(mem, ia):
     out = []
     for k in range(4):
