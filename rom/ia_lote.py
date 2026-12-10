@@ -30,10 +30,16 @@ def rodar(caminho):
     # foto nova traz as notas anexadas no fim (tirada ANTES de pontuar);
     # foto antiga tem as notas na própria struct
     gravadas = anexas if anexas else ia_foto.notas_gravadas(mem, ia)
-    atk = mem.ler(0x02023D6B, 1)
-    if atk > 3:
-        return None
-    dfs = 1 - atk if atk < 2 else 0
+    # O ATACANTE é o banco 1, sempre.
+    #
+    # Eu lia de 0x02023D6B, que funciona em foto tirada com aiState == 2. Na
+    # foto tirada ANTES de pontuar aquele endereço ainda não foi preenchido com
+    # o banco da IA, e vinha 0 — então eu pontuava os golpes do JOGADOR contra
+    # as notas do chefe. Dava 52% e não media nada.
+    #
+    # Em batalha simples a IA é o banco ímpar, e todo chefe é batalha simples
+    # neste projeto (duplas usam outro laço e estão fora).
+    atk, dfs = 1, 0
     oa, od = GBM + atk * STRIDE, GBM + dfs * STRIDE
     golpes = [mem.ler(oa + 0x0C + 2 * k, 2) for k in range(4)]
     salvo = [mem.ler(ia + k, 1) for k in range(0x20)]

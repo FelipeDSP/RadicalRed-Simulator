@@ -71,8 +71,8 @@ teto** porque não é comparação estatística — é o código da ROM rodando.
 ## Próximo passo
 
 **Explicar as 10 divergências.** Elas têm padrão: a execução sai sempre MAIS
-BAIXA, e sempre nos bônus de `+2` e `+9` — a família "esse golpe mata" e "esse
-é o maior dano". Casos:
+BAIXA, e sempre nos bônus de `+2` e `+9` — "esse golpe mata" e "esse é o maior
+dano".
 
 ```
 Ogerpon  Power Whip    ROM 109  execução 100
@@ -83,21 +83,31 @@ Scyther  Aerial Ace    ROM 102/109  execução 100
 Linoone  Odor Sleuth   ROM  91  execução  90
 ```
 
-Hipótese: esses bônus comparam o dano entre os quatro golpes, e a comparação
-depende de estado que a passagem original produziu enquanto pontuava — estado
-que a foto, tirada DEPOIS de tudo pontuado, não reproduz na ordem certa.
+### Hipótese já TESTADA e REFUTADA
 
-Teste sugerido: fotografar com `aiState < 2` (antes de pontuar) e comparar.
-Basta trocar a condição no `despejar-ram.lua`.
+"Os bônus dependem da ordem da passagem original, então fotografar antes de
+pontuar (`aiState == 0`) reproduziria melhor."
 
-Sobra também um erro isolado: `deref nulo em 0x0000000C (pc 0x09079754)` no
-U-turn do Ogerpon.
+**Falso.** Medido com 11 fotos novas: caiu de **87,5% para 54,5%**. No estado 0
+o jogo ainda não montou o que a IA usa, e a foto sai pobre. O coletor voltou a
+fotografar em `aiState == 2`. As fotos do experimento ficaram em `ram/estado0/`.
 
-Depois disso, o caminho para escala: gerar notas exatas em lote e **recalibrar
-o `ia-calibrada.js`** contra elas. Rodar o interpretador dentro do treino é
-inviável (milhões de decisões a ~10 mil instruções cada), mas gerar alguns
-milhares de exemplos exatos e ajustar as regras do port é — e vale para os 171
-chefes, não só para o Surge.
+### O que ainda não foi testado
+
+1. **O bônus pode depender de `gBattlerAttacker`/`gBattlerTarget`** — endereços
+   que o projeto ainda não localizou com certeza. `0x02023D6B` funciona em
+   `aiState == 2` mas vem 0 em `aiState == 0`, então pode não ser esse.
+2. **A ordem dos golpes.** O código roda os quatro na ordem 0..3; a ROM pode
+   pontuar noutra ordem, e um bônus comparativo depende de quem veio antes.
+3. **O erro isolado** `deref nulo em 0x0000000C (pc 0x09079754)` no U-turn do
+   Ogerpon: é um ponteiro que o resolvedor não alcança dentro da foto.
+
+### Depois disso
+
+Gerar notas exatas em lote e **recalibrar o `ia-calibrada.js`** contra elas.
+Rodar o interpretador dentro do treino é inviável (milhões de decisões a ~10
+mil instruções cada), mas gerar alguns milhares de exemplos exatos e ajustar as
+regras do port é — e vale para os 171 chefes.
 
 ---
 

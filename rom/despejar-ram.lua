@@ -96,7 +96,7 @@ local function aoFrame()
   if ia == nil then return end
   local estado = emu:read8(ia)
   -- notas prontas: anexa na foto tirada no inicio desta decisao
-  if estado == 2 and pendente then
+  if false then   -- anexo desativado: em aiState == 2 as notas ja estao na struct
     local f = io.open(pendente, "a")
     if f then
       f:write(string.format("notas %d %d %d %d\n",
@@ -108,7 +108,13 @@ local function aoFrame()
     pendente = nil
     return
   end
-  if estado ~= 0 then return end
+  -- aiState == 2: a IA ACABOU de pontuar.
+  --
+  -- Testei fotografar em aiState == 0, antes de pontuar, achando que os bonus
+  -- de +2 e +9 dependiam da ordem da passagem original. REFUTADO: caiu de
+  -- 87,5% para 54,5%. No estado 0 o jogo ainda nao montou o que a IA usa, e a
+  -- foto sai pobre. Fotografar DEPOIS e melhor.
+  if estado ~= 2 then return end
   -- uma foto por situacao, nao uma por frame
   -- dedup pela SITUACAO (especies e HP dos dois lados). As notas nao servem
   -- aqui porque ainda nao foram calculadas.
