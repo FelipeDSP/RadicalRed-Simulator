@@ -59,6 +59,7 @@ def carregar_foto(caminho: Path):
     # traziam IWRAM) seguiam passando.
     mem.mapear(0x03000000, 0x8000)
     ia = btype = None
+    notas_anexas = None
     linhas = caminho.read_text(encoding="utf-8").split("\n")
     i = 0
     while i < len(linhas):
@@ -78,12 +79,17 @@ def carregar_foto(caminho: Path):
             continue
         if cab[0] == "ia":
             ia = int(cab[1], 16)
+        elif cab[0] == "notas":
+            # foto tirada ANTES de pontuar: as notas vêm anexadas no fim,
+            # escritas quando a IA terminou. Têm prioridade sobre o que
+            # estiver na struct, que nesse momento ainda é lixo.
+            notas_anexas = [int(x) for x in cab[1:5]]
         elif cab[0] == "btype":
             btype = int(cab[1], 16)
         i += 1
     if ia is None:
         raise ValueError("foto sem o endereço da struct da IA")
-    return mem, ia, btype
+    return mem, ia, btype, notas_anexas
 
 
 def notas_gravadas(mem, ia):
@@ -108,7 +114,7 @@ def principal():
         alvo = fotos[0]
 
     print(f"foto: {alvo.name}")
-    mem, ia, btype = carregar_foto(alvo)
+    mem, ia, btype, anexas = carregar_foto(alvo)
     print(f"struct da IA em 0x{ia:08X} · tipo de batalha 0x{btype:08X}")
 
     atk = mem.ler(ATACANTE, 1)
@@ -121,7 +127,7 @@ def principal():
     print(f"alvo     banco {dfs}: {nome_sp(mem.ler(od, 2))} nv{mem.ler(od + 0x2A, 1)}"
           f"  ({mem.ler(od + 0x28, 2)}/{mem.ler(od + 0x2C, 2)} hp)")
 
-    gravadas = notas_gravadas(mem, ia)
+    gravadas = anexas if anexas else notas_gravadas(mem, ia)
     print(f"\nnotas que a ROM gravou: {gravadas}\n")
 
     obtidas = []

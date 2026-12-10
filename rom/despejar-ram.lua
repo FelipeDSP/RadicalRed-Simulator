@@ -8,9 +8,14 @@
 -- Fotografar a RAM resolve de uma vez: carregada no interpretador, a IA executa
 -- sobre o estado VERDADEIRO do jogo. Exato por construcao, sem nada a inferir.
 --
--- O MOMENTO certo e quando `aiState == 2` na struct de pensamento: a IA acabou
--- de pontuar e as notas estao la, entao a foto e o par (estado, resposta) que o
--- `ia_oraculo.py` precisa.
+-- O MOMENTO: a foto sai quando `aiState == 0` (a IA vai COMECAR a pontuar) e as
+-- notas sao ANEXADAS quando ela termina (`aiState == 2`).
+--
+-- A primeira versao fotografava em aiState == 2, ja com tudo pontuado. Deu
+-- 87,5%, e as 10 divergencias eram todas nos bonus de +2 e +9 — a familia
+-- 'esse golpe mata' e 'esse e o maior dano'. Esses bonus comparam os quatro
+-- golpes entre si, e a comparacao depende de estado que a passagem original
+-- produziu ENQUANTO pontuava. Fotografar depois nao reproduz essa ordem.
 --
 -- COMO USAR
 --   1. dofile("C:/Users/estud/Desktop/teste/rl-arena/rom/despejar-ram.lua")
@@ -32,6 +37,7 @@ local limite = 60
 local n = 0
 local frame = 0
 local ultimaChave = nil
+local pendente = nil     -- foto esperando as notas
 
 local function naRam(p) return p >= 0x02000000 and p <= 0x03FFFFFF end
 
@@ -77,6 +83,7 @@ local function fotografar(ia)
   f:write(string.format("btype %08x\n", emu:read32(BTYPE)))
   f:close()
   n = n + 1
+  pendente = nome
   console:log(string.format("[dump] foto %d gravada (%s)", n, nome))
   return true
 end
@@ -87,13 +94,27 @@ local function aoFrame()
   if emu:read32(BTYPE) == 0 then return end
   local ia = structIA()
   if ia == nil then return end
-  -- aiState == 2 significa "acabei de pontuar": as notas estao na struct
-  if emu:read8(ia) ~= 2 then return end
+  local estado = emu:read8(ia)
+  -- notas prontas: anexa na foto tirada no inicio desta decisao
+  if estado == 2 and pendente then
+    local f = io.open(pendente, "a")
+    if f then
+      f:write(string.format("notas %d %d %d %d\n",
+        emu:read8(ia + 0x04), emu:read8(ia + 0x05),
+        emu:read8(ia + 0x06), emu:read8(ia + 0x07)))
+      f:close()
+      console:log("[dump] notas anexadas")
+    end
+    pendente = nil
+    return
+  end
+  if estado ~= 0 then return end
   -- uma foto por situacao, nao uma por frame
-  local chave = string.format("%d.%d.%d.%d.%d",
-    emu:read16(ia + 0x02),
-    emu:read8(ia + 0x04), emu:read8(ia + 0x05),
-    emu:read8(ia + 0x06), emu:read8(ia + 0x07))
+  -- dedup pela SITUACAO (especies e HP dos dois lados). As notas nao servem
+  -- aqui porque ainda nao foram calculadas.
+  local chave = string.format("%d.%d.%d.%d",
+    emu:read16(0x02023BE4), emu:read16(0x02023BE4 + 0x28),
+    emu:read16(0x02023BE4 + 0x58), emu:read16(0x02023BE4 + 0x58 + 0x28))
   if chave == ultimaChave then return end
   ultimaChave = chave
   fotografar(ia)

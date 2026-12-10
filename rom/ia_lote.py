@@ -26,8 +26,10 @@ GBM, STRIDE = 0x02023BE4, 0x58
 
 
 def rodar(caminho):
-    mem, ia, btype = ia_foto.carregar_foto(caminho)
-    gravadas = ia_foto.notas_gravadas(mem, ia)
+    mem, ia, btype, anexas = ia_foto.carregar_foto(caminho)
+    # foto nova traz as notas anexadas no fim (tirada ANTES de pontuar);
+    # foto antiga tem as notas na própria struct
+    gravadas = anexas if anexas else ia_foto.notas_gravadas(mem, ia)
     atk = mem.ler(0x02023D6B, 1)
     if atk > 3:
         return None
