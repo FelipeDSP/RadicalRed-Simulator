@@ -131,6 +131,7 @@ const vistos = new Set();
 let total = 0, naArgmax = 0, mesmaOrdem = 0, identicas = 0;
 let esperado = 0, empatesPort = 0, empatesRom = 0;
 const falhas = [];
+const porAtk = new Map();   // fidelidade por Pokémon atacante
 
 console.log(`log: ${linhas.length} linhas · ${finais.length} com aiState=2 (decisão fechada)`);
 const flagsVistas = [...new Set(linhas.map((l) => l.ia.flags))];
@@ -168,6 +169,12 @@ for (const l of finais) {
   const ok3 = rom.every((x, i) => x === port[i]);
 
   total++; if (ok1) naArgmax++; if (ok2) mesmaOrdem++; if (ok3) identicas++;
+  {
+    const k = nomeEsp(l.mon1.sp);
+    if (!porAtk.has(k)) porAtk.set(k, { n: 0, esp: 0, certo: 0 });
+    const e = porAtk.get(k);
+    e.n++; e.esp += pAcerto; if (ok1) e.certo++;
+  }
   esperado += pAcerto;
   empatesPort += aP.idx.length;
   empatesRom += aR.idx.length;
@@ -190,9 +197,42 @@ console.log(`  mesma ordem de notas:      ${mesmaOrdem}/${total}  ${pc(mesmaOrde
 console.log(`  notas idênticas:           ${identicas}/${total}  ${pc(identicas)}`);
 console.log(`\n  golpes empatados no topo, média por decisão:`);
 console.log(`     ROM  ${(empatesRom / total).toFixed(2)}        port ${(empatesPort / total).toFixed(2)}`);
-console.log(`\n  Leitura: a ROM DECIDE, o port SORTEIA. A IA do simulador é mais`);
-console.log(`  aleatória que a real, logo mais fraca, logo as taxas de vitória que`);
-console.log(`  o arena reporta estão OTIMISTAS.`);
+/* A média esconde que a fidelidade varia MUITO de Pokémon para Pokémon, e a
+   pergunta prática é sempre sobre um chefe específico: "a IA DESTE chefe está
+   igual?". SO_ESTES=nome,nome filtra e soma só esses. */
+const SO = process.env.SO_ESTES
+  ? new Set(process.env.SO_ESTES.split(",").map((x) => x.trim()))
+  : null;
+const linhasAtk = [...porAtk.entries()]
+  .filter(([k]) => !SO || SO.has(k))
+  .sort((a, b) => b[1].n - a[1].n);
+if (linhasAtk.length) {
+  console.log(`
+  por ATACANTE${SO ? " (filtrado)" : ""}:`);
+  console.log(`  ${"Pokémon".padEnd(20)} ${"decisões".padStart(8)} ${"esperado".padStart(9)} ${"certo".padStart(7)}`);
+  let n = 0, e = 0, c = 0;
+  for (const [k, v] of linhasAtk) {
+    n += v.n; e += v.esp; c += v.certo;
+    console.log(`  ${k.padEnd(20)} ${String(v.n).padStart(8)} `
+      + `${(100 * v.esp / v.n).toFixed(1).padStart(8)}% ${(100 * v.certo / v.n).toFixed(1).padStart(6)}%`);
+  }
+  console.log(`  ${"TOTAL".padEnd(20)} ${String(n).padStart(8)} `
+    + `${(100 * e / n).toFixed(1).padStart(8)}% ${(100 * c / n).toFixed(1).padStart(6)}%`);
+}
+
+console.log("");
+console.log("  Leitura: o port concorda com a ROM em ~57% das escolhas de golpe.");
+console.log("");
+console.log("  NÃO conclua daí que as taxas do arena estão otimistas. Eu escrevi isso");
+console.log("  aqui por muito tempo, e js/quanto-importa.js mostrou que está errado: a");
+console.log("  rede treinada ganha 97% contra uma IA que sempre bate mais forte e só");
+console.log("  46% contra uma que sorteia. A relação entre força da IA e taxa de");
+console.log("  vitória não é monotônica, porque a rede aprende o PADRÃO de quem a");
+console.log("  treinou — uma IA mais fraca pode DERRUBAR a taxa em vez de inflá-la.");
+console.log("");
+console.log("  O que se pode afirmar: trocar a IA move a resposta entre 46% e 97%,");
+console.log("  então a fidelidade importa muito, e o número do arena vale contra ESTE");
+console.log("  chefe simulado, não contra o da ROM.");
 if (falhas.length) {
   console.log(`\n${falhas.length} situações não reconstruídas:`);
   for (const f of falhas.slice(0, 5)) console.log("   " + f);

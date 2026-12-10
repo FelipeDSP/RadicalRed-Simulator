@@ -215,13 +215,20 @@ end
 
 local function planejar(acao)
   fila = {}
+  -- B duas vezes antes de tudo: se a jogada anterior deixou o jogo dentro de um
+  -- submenu ou de uma tela de resumo, nada do que vem depois faz sentido, e o
+  -- script fica preso repetindo a mesma sequência para sempre. Foi o que
+  -- aconteceu: o cursor parou no Pokémon ATIVO, cujo submenu não tem "Trocar",
+  -- então o segundo A abria o RESUMO e tudo travava ali.
+  enfileirar(K.B, K.B)
   if acao <= 3 then
     irPara(0); enfileirar(K.A)          -- menu de ação -> LUTAR
     irPara(acao); enfileirar(K.A)       -- grade de golpes -> o golpe escolhido
   elseif acao <= 9 then
     irPara(2); enfileirar(K.A)          -- menu de ação -> POKEMON
-    -- lista do time: CIMA encosta no primeiro, depois desce o necessário
-    enfileirar(K.UP, K.UP, K.UP, K.UP, K.UP)
+    -- A lista do time DÁ A VOLTA, ao contrário dos menus em grade. Então
+    -- apertar CIMA não encosta em lugar nenhum: embaralha. A lista abre com o
+    -- cursor no primeiro slot, então basta descer o necessário.
     for _ = 1, acao - 4 do enfileirar(K.DOWN) end
     enfileirar(K.A)                     -- abre o submenu do Pokémon
     enfileirar(K.A)                     -- "TROCAR" é a primeira opção
@@ -249,6 +256,17 @@ local function tocarFila()
   end
   faseTecla = faseTecla + 1
   return true
+end
+
+-- Trava de repetição: se a MESMA ação for planejada muitas vezes seguidas sem
+-- que o estado mude, a sequência de botões não está surtindo efeito. Melhor
+-- parar e avisar do que ficar apertando para sempre numa tela errada.
+local repetida, nRepetida = nil, 0
+
+function rede_teclas()
+  local t = {}
+  for _, k in ipairs(fila) do t[#t + 1] = tostring(k) end
+  console:log("[rede] fila: " .. (#t > 0 and table.concat(t, ",") or "vazia"))
 end
 
 function rede_auto(lig)
@@ -320,6 +338,14 @@ local function aoFrame()
       ultimaAcao = acao
       console:log(string.format("[rede] >>> %s  (ação %d)%s", nome or "?", acao,
         autoLigado and "" or "   [apertando você; rede_auto(true) para automático]"))
+      if acao == repetida then nRepetida = nRepetida + 1
+      else repetida = acao; nRepetida = 1 end
+      if nRepetida >= 6 then
+        autoLigado = false
+        console:log("[rede] MESMA ação 6 vezes sem o estado mudar — os botões não")
+        console:log("[rede] estão surtindo efeito. Automático DESLIGADO; assuma o")
+        console:log("[rede] controle e me diga em que tela o jogo parou.")
+      end
       if autoLigado then
         if planejar(acao) then
           -- zera a quietude: a tela vai mudar, e pedir de novo antes disso
