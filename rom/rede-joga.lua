@@ -174,9 +174,12 @@ local function lerResposta()
   local txt = f:read("a")
   f:close()
   if not txt or not txt:find("FIM") then return nil end
-  local s, acao, nome = txt:match("(%d+)%s+(%d+)%s+([^\n]*)")
+  -- primeira linha: seq e acao. Segunda: o texto do turno, que tem espacos e
+  -- numeros e nao caberia na mesma linha sem ambiguidade.
+  local s, acao = txt:match("^(%d+)%s+(%d+)")
   if not s or tonumber(s) ~= seq then return nil end
-  return tonumber(acao), nome
+  local texto = txt:match("^[^\n]*\n([^\n]*)")
+  return tonumber(acao), texto
 end
 
 -- ---------------- laço ----------------
@@ -355,7 +358,10 @@ local function aoFrame()
       console:log("[rede] " .. (nome or "?"))
       if acao == repetida then nRepetida = nRepetida + 1
       else repetida = acao; nRepetida = 1 end
-      if nRepetida >= 6 then
+      -- A trava e do modo AUTOMATICO: la, a mesma acao repetida significa que
+      -- os botoes nao surtiram efeito. No modo conselho ela repete porque voce
+      -- esta pensando, e o aviso so assusta.
+      if autoLigado and nRepetida >= 6 then
         autoLigado = false
         console:log("[rede] MESMA ação 6 vezes sem o estado mudar — os botões não")
         console:log("[rede] estão surtindo efeito. Automático DESLIGADO; assuma o")

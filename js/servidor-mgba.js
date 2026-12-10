@@ -223,9 +223,12 @@ function tentar() {
     + (out.r.alternativas[1]
        ? ` | 2a ${out.r.alternativas[1].nome} (${(100 * out.r.alternativas[1].v).toFixed(0)}%)`
        : "");
-  fs.writeFileSync(RESPOSTA, `${out.seq} ${out.r.acao} ${linha}
-FIM
-`, "utf-8");
+  /* Formato em LINHAS, nao tudo numa so.
+     Antes era `seq acao texto`, e o texto do turno tem espacos e numeros —
+     "T5 Urshifu 100%(6/6) vs ...". O casamento no Lua as vezes agarrava um
+     pedaco do fim em vez da linha inteira, e o console imprimia so "Detect".
+     Com o texto numa linha propria nao ha o que confundir. */
+  fs.writeFileSync(RESPOSTA, out.seq + ' ' + out.r.acao + '\n' + linha + '\nFIM\n', 'utf-8');
 
   const e = out.estado;
   const meuA = e.meu[e.ativoMeu], iaA = e.ia[e.ativoIa];
