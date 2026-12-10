@@ -178,7 +178,11 @@ local function lerResposta()
   -- numeros e nao caberia na mesma linha sem ambiguidade.
   local s, acao = txt:match("^(%d+)%s+(%d+)")
   if not s or tonumber(s) ~= seq then return nil end
-  local texto = txt:match("^[^\n]*\n([^\n]*)")
+  -- tudo que estiver ENTRE o cabecalho e o FIM. Recortar "a segunda linha"
+  -- devolvia "FIM" quando o texto vinha vazio por qualquer motivo, e o
+  -- console imprimia FIM no meio do roteiro.
+  local texto = txt:match("\n(.-)\nFIM")
+  if not texto or texto == "" then texto = "acao " .. tostring(acao) end
   return tonumber(acao), texto
 end
 

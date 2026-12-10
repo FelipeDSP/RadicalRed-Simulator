@@ -143,16 +143,42 @@ end
 -- Aqui a linha sai quando `gCurrentMove` MUDA, independentemente de dano.
 local golpeAnt = 0
 
+local function temGolpe(slot, g)
+  local o = MONS + slot * STRIDE
+  for i = 0, 3 do
+    if emu:read16(o + 0x0C + i * 2) == g then return true end
+  end
+  return false
+end
+
 local function verGolpes()
   local g = emu:read16(CURMOVE)
   if g == golpeAnt then return end
   golpeAnt = g
   if g == 0 then return end
-  local a = emu:read8(ACTIVE)
-  if a >= SLOTS then return end
-  local d = (a % 2 == 0) and 1 or 0     -- em simples, o alvo é o outro banco
+
+  -- QUEM atacou, descoberto pelo GOLPE e não por gActiveBattler.
+  --
+  -- Eu usava gActiveBattler como atacante. Ele vale 2 durante a execucao do
+  -- golpe, e numa batalha simples os bancos sao 0 e 1 — entao `mon(2)` lia um
+  -- Pokemon vazio e TODAS as 48 linhas de uma luta inteira sairam com o
+  -- atacante zerado. Nenhum erro, nenhum aviso, so dado inutil.
+  --
+  -- Achar pelo moveset nao precisa de endereco nenhum e se valida sozinho: se
+  -- os dois tem o golpe, ou nenhum tem, a linha e descartada em vez de chutada.
+  local dono = nil
+  for s = 0, 1 do
+    if especie(s) ~= 0 and temGolpe(s, g) then
+      if dono ~= nil then return end      -- ambiguo: os dois tem
+      dono = s
+    end
+  end
+  if dono == nil then return end
+  local alvo = 1 - dono
+
   gravar(string.format("M;%d;%d;%08X;%d;%d;%d;%d;0;0;0;0;%s;%s",
-    #log, frame, emu:read32(BTYPE), g, a, emu:read8(REL), d, mon(a), mon(d)))
+    #log, frame, emu:read32(BTYPE), g, dono, emu:read8(REL), alvo,
+    mon(dono), mon(alvo)))
 end
 
 
