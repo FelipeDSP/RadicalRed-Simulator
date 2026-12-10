@@ -12,3 +12,4 @@ __pycache__/
 *.pt
 node_modules/
 casos-rede.json
+ponte/

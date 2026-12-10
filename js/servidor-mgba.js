@@ -1,0 +1,215 @@
+/* servidor-mgba.js — responde ao mGBA o que a rede treinada faria.
+ *
+ * O `rom/rede-joga.lua` escreve o estado da batalha em `ponte/pedido.txt`; isto
+ * lê, reconstrói a observação do treino com o motor de verdade (ver
+ * `js/conselho.js`), roda a rede e grava a ação em `ponte/resposta.txt`.
+ *
+ * POR QUE ARQUIVO E NÃO SOCKET: o Lua do mGBA tem `io`, e não tem sockets. Um
+ * arquivo por decisão (uma por turno) é folgado de sobra, e tem a vantagem de
+ * deixar rastro — depois de uma luta, `ponte/` é o log completo do que a rede
+ * viu e decidiu, que é o que se audita quando ela joga mal.
+ *
+ * O número de sequência existe porque leitura e escrita podem se cruzar: o Lua
+ * só aceita uma resposta cujo `seq` seja o do pedido que ele acabou de fazer.
+ * Sem isso, uma resposta velha seria obedecida como se fosse nova.
+ *
+ *     node js/servidor-mgba.js [chefe] [rede.json]
+ */
+const fs = require("fs");
+const path = require("path");
+const { carregar, acharChefe, SAVE_PADRAO } = require("./dados.js");
+const { lerSave } = require("./save.js");
+const { comoEsta } = require("./time.js");
+const { Rede } = require("./rede.js");
+const { Conselheiro } = require("./conselho.js");
+
+/* Só olha argv quando é o programa principal. Importado como biblioteca (pelo
+   ponte.test.js), argv são os argumentos de QUEM importou — e isso montou o
+   conselheiro para "Kid Saffron City" em vez do Surge, derrubando a
+   concordância para 52% com um sintoma que parecia erro de protocolo. */
+const DIRETO = require.main === module;
+const CHEFE = (DIRETO && process.argv[2]) || process.env.RR_CHEFE || "Surge";
+const REDE = path.resolve((DIRETO && process.argv[3]) || path.join(__dirname, "../rede-surge-92.json"));
+const DIR = path.join(__dirname, "../ponte");
+const PEDIDO = path.join(DIR, "pedido.txt");
+const RESPOSTA = path.join(DIR, "resposta.txt");
+const DIARIO = path.join(DIR, "diario.jsonl");
+
+if (DIRETO) {
+fs.mkdirSync(DIR, { recursive: true });
+for (const f of [PEDIDO, RESPOSTA]) { try { fs.unlinkSync(f); } catch (e) { /* já não existe */ } }
+}
+
+const dados = carregar();
+const core = dados.core;
+const chefe = acharChefe(dados.chefes, CHEFE);
+const rede = Rede.carregar(REDE);
+const meuTime = comoEsta(lerSave(SAVE_PADRAO, core), dados);
+const conselheiro = new Conselheiro(dados, CHEFE, rede, { cfgTime: meuTime });
+
+/* RETRATO INTOCADO dos dois times, tirado antes de qualquer sincronização.
+ *
+ * `conselheiro.env.meu` e `.ia` são o BUFFER de trabalho: a cada decisão eles
+ * são sobrescritos com o estado que veio da RAM. Usá-los também como "o time
+ * original, em HP cheio" fazia o HP da decisão anterior vazar para os Pokémon
+ * que ainda não tinham pisado no campo. O sintoma era bonito de enganador: a
+ * primeira batalha batia 100% e as seguintes caíam para 74%. */
+const BASE_MEU = conselheiro.env.meu.map((m) => cruDeMon(m));
+const BASE_IA = conselheiro.env.ia.map((m) => cruDeMon(m));
+
+const espec = JSON.parse(fs.readFileSync(REDE, "utf-8"));
+if (DIRETO) {
+console.log(`chefe:  ${chefe.nome}`);
+console.log(`rede:   ${path.basename(REDE)} · ${espec.passos ? espec.passos.toLocaleString("pt-BR") : "?"} passos`
+  + (espec.aval && espec.aval.vitoria != null
+     ? ` · ${(100 * espec.aval.vitoria).toFixed(1)}% no simulador` : ""));
+console.log(`ponte:  ${DIR}`);
+console.log("esperando o mGBA...\n");
+}
+
+const nomeEsp = (sp) => { const s = core.species[sp]; return (s && (s.k || s.n)) || `?${sp}`; };
+
+/* "sp|lv|atk|def|spe|spa|spd|golpes|pp|hab|t1|t2|stages|hp|maxhp|item|status|sub" */
+function lerMon(txt) {
+  const c = txt.split("|");
+  if (c.length < 19) return null;
+  const stg = c[12].split(".").map(Number);
+  return {
+    sp: +c[0], lv: +c[1],
+    st: { atk: +c[2], def: +c[3], spe: +c[4], spa: +c[5], spd: +c[6] },
+    mv: c[7].split(".").map(Number).filter((x) => x > 0),
+    pp: c[8].split(".").map(Number),
+    hab: core.abilities[+c[9]] || null,
+    tipos: [+c[10], +c[11]],
+    /* a ROM guarda 6 como neutro; o motor usa 0. Ordem gen 3:
+       [hp, atk, def, VEL, spa, spd, acerto, evasão] */
+    stages: { atk: stg[1] - 6, def: stg[2] - 6, spe: stg[3] - 6,
+              spa: stg[4] - 6, spd: stg[5] - 6 },
+    hp: +c[13], maxhp: +c[14],
+    item: core.items[+c[15]] || null,
+    status: c[16] || null,
+    substituto: +c[17] ? 1 : 0,
+    /* Posto quando o Pokémon ENTRA em campo e decrementado a cada turno. Não é
+       estado da ROM, é do motor — mas entra na MÁSCARA de ações legais, então
+       sem ele a rede acha que pode trocar quando não pode. Explicava 3 das 4
+       divergências que sobravam, todas em Flip Turn (golpe de pivô). O Lua
+       rastreia sozinho: basta notar quando o ativo muda. */
+    cooldownTroca: +c[18] || 0,
+  };
+}
+
+/* Preenche o banco com o time CONHECIDO, em HP cheio, para quem ainda não pisou
+ * no campo. É o que um jogador humano também assume — e é exatamente o que a
+ * rede viu no treino, onde o time é conhecido desde o turno 1. */
+function completar(vistos, conhecidos, fabricar) {
+  const out = [];
+  const usados = new Set();
+  for (const c of conhecidos) {
+    const v = vistos.find((x) => x.sp === c.sp && !usados.has(x));
+    if (v) { usados.add(v); out.push(v); } else out.push(fabricar(c));
+  }
+  /* quem apareceu e não estava no time conhecido entra como está: é informação
+     de verdade, e esconder seria mentir para a rede */
+  for (const v of vistos) if (!usados.has(v)) out.push(v);
+  return out.slice(0, 6);
+}
+
+function montarResposta(txt) {
+  const linhas = txt.trim().split(/\r?\n/);
+  const seq = +linhas[0];
+  const bloco = (p) => {
+    const l = linhas.find((x) => x.startsWith(p));
+    if (!l) return [];
+    const resto = l.slice(p.length).trim();
+    return resto ? resto.split("@").map(lerMon).filter(Boolean) : [];
+  };
+  const vistosMeu = bloco("MEU ");
+  const vistosIa = bloco("IA ");
+  const num = (p, pad) => {
+    const l = linhas.find((x) => x.startsWith(p));
+    return l ? +l.slice(p.length).trim() : pad;
+  };
+  const ativos = (linhas.find((x) => x.startsWith("ATIVO ")) || "").split(/\s+/);
+  const spAtivoMeu = +ativos[1], spAtivoIa = +ativos[2];
+
+  /* times conhecidos: dos retratos intocados, nunca do buffer de trabalho */
+  const meu = completar(vistosMeu, BASE_MEU, (c) => clonar(c)).filter(Boolean);
+  const ia = completar(vistosIa, BASE_IA, (c) => clonar(c)).filter(Boolean);
+
+  const estado = {
+    meu, ia,
+    ativoMeu: Math.max(0, meu.findIndex((m) => m.sp === spAtivoMeu)),
+    ativoIa: Math.max(0, ia.findIndex((m) => m.sp === spAtivoIa)),
+    turno: num("TURNO ", 0),
+    pocoes: num("POCOES ", 10),
+    /* `entrada` vem do Lua (seu ativo com 0 de HP), não é inferido aqui: a
+       inferência que eu tinha era sempre falsa, porque o ativo está sempre na
+       lista. */
+    entrada: num("ENTRADA ", 0) === 1,
+  };
+
+  const r = conselheiro.decidir(estado);
+  return { seq, r, estado };
+}
+
+/* cópia profunda do bastante: o retrato não pode ser alterado por quem o usa */
+function clonar(c) {
+  return Object.assign({}, c, {
+    st: Object.assign({}, c.st), mv: c.mv.slice(), pp: c.pp.slice(),
+    tipos: c.tipos.slice(), stages: Object.assign({}, c.stages),
+  });
+}
+
+function cruDeMon(m) {
+  return {
+    sp: m.sp, lv: m.nivel,
+    st: { atk: m.st.atk, def: m.st.def, spe: m.st.spe, spa: m.st.spa, spd: m.st.spd },
+    mv: m.golpes.filter(Boolean).map((g) => g.id),
+    pp: m.golpes.filter(Boolean).map((g) => g.pp),
+    hab: m.hab, item: m.item, tipos: m.tipos,
+    hp: m.hp, maxhp: m.maxhp, status: m.status,
+    stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+  };
+}
+
+let ultimoSeq = -1;
+function tentar() {
+  let txt;
+  try { txt = fs.readFileSync(PEDIDO, "utf-8"); } catch (e) { return; }
+  if (!txt.includes("FIM")) return;             /* escrita pela metade */
+  const seq = +txt.trim().split(/\r?\n/)[0];
+  if (!seq || seq === ultimoSeq) return;
+
+  let out;
+  try {
+    out = montarResposta(txt);
+  } catch (e) {
+    console.error(`  erro ao processar seq ${seq}: ${e.message}`);
+    ultimoSeq = seq;
+    return;
+  }
+  ultimoSeq = out.seq;
+  fs.writeFileSync(RESPOSTA, `${out.seq} ${out.r.acao} ${out.r.nome}\nFIM\n`, "utf-8");
+
+  const e = out.estado;
+  const meuA = e.meu[e.ativoMeu], iaA = e.ia[e.ativoIa];
+  console.log(`#${out.seq}  ${nomeEsp(meuA.sp)} ${Math.round(100 * meuA.hp / meuA.maxhp)}%`
+    + `  vs  ${nomeEsp(iaA.sp)} ${Math.round(100 * iaA.hp / iaA.maxhp)}%`
+    + `${e.entrada ? "  [escolhendo quem entra]" : ""}`);
+  console.log(`      -> ${out.r.nome}   (${(100 * out.r.prob).toFixed(0)}% de confiança, `
+    + `valor ${out.r.valor.toFixed(2)})`);
+  for (const alt of out.r.alternativas.slice(1)) {
+    console.log(`         ${(100 * alt.v).toFixed(0).padStart(3)}%  ${alt.nome}`);
+  }
+  fs.appendFileSync(DIARIO, JSON.stringify({
+    seq: out.seq, quando: new Date().toISOString(),
+    acao: out.r.acao, nome: out.r.nome, prob: out.r.prob, valor: out.r.valor,
+    estado: e,
+  }) + "\n", "utf-8");
+}
+
+module.exports = { montarResposta };
+
+/* só vira servidor quando chamado direto; importado, serve de biblioteca para
+   o ponte.test.js exercitar o mesmo caminho sem subir processo nenhum */
+if (require.main === module) setInterval(tentar, 50);
