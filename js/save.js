@@ -42,14 +42,50 @@
  * moveset atual de quem está guardado é informação morta. Para quem está na
  * PARTY os golpes atuais são lidos corretamente (struct de gen 3, +44).
  *
- * Nível: o boxmon guarda EXP, não nível, e o `rr-core.json` não traz a taxa de
- * crescimento da espécie — então não há como converter. Isso NÃO é problema para
+ * Nível da caixa: RESOLVIDO em 10/12/2026. O boxmon guarda EXP, e a taxa de
+ * crescimento não está no `rr-core.json` — mas está na ROM, e
+ * `rom/extrair-crescimento.py` a tirou de lá (gBaseStats 0x097B9908 +19, achada
+ * pela assinatura dos stats base; gExperienceTables 0x08253AE4). Validado contra
+ * a PARTY, que tem nível E exp: 6/6 caem na faixa certa. E contra as caixas:
+ * 11/11 dão nível >= nível de captura, com quatro batendo exato (capturados e
+ * nunca treinados). O texto abaixo fica porque o raciocínio de projeto continua
+ * valendo para o arena.
+ *
+ * (histórico) O `rr-core.json` não traz a taxa de crescimento da espécie —
+ * então não havia como converter. Isso NÃO é problema para
  * o arena: no Hardcore o jogador treina até o cap de qualquer jeito (Minimal
  * Grinding Mode ⇒ IV perfeito, EV desligado), então o candidato entra no nível
  * do cap do chefe escolhido. O que vem da caixa é a ESPÉCIE, que é o recurso
  * escasso numa run randomizada. `nvCaptura` fica exposto só como informação.
  */
 const fs = require("fs");
+const path = require("path");
+
+/* Taxa de crescimento e tabela de exp, extraídas da ROM (ver
+   rom/extrair-crescimento.py). Opcional: sem o arquivo, o nível da caixa volta
+   a ser null e nada mais muda. */
+let CRESC = null;
+try {
+  CRESC = JSON.parse(fs.readFileSync(path.join(__dirname, "../rom/crescimento.json"), "utf-8"));
+} catch (e) { /* segue sem */ }
+
+/** nível a partir da experiência, pela taxa de crescimento da espécie */
+function nivelDeExp(sp, exp) {
+  if (!CRESC) return null;
+  const t = CRESC.taxas[String(sp)];
+  if (t == null) return null;
+  const tab = CRESC.tabela[t];
+  for (let n = 100; n >= 1; n--) if (exp >= tab[n]) return n;
+  return 1;
+}
+
+/** experiência mínima para um nível — o inverso, usado ao escrever no save */
+function expDeNivel(sp, nivel) {
+  if (!CRESC) return null;
+  const t = CRESC.taxas[String(sp)];
+  if (t == null) return null;
+  return CRESC.tabela[t][Math.max(1, Math.min(100, nivel))];
+}
 
 const SIG = 0x08012025;
 const SETOR = 0x1000;
@@ -170,7 +206,8 @@ function lerSave(caminho, core) {
     caixas.push({
       onde: "caixa", slot: i, caixa: Math.floor(i / 30) + 1,
       sp,
-      lv: null,                       // boxmon guarda exp, não nível
+      /* o boxmon guarda exp; o nível vem da taxa de crescimento da ROM */
+      lv: nivelDeExp(sp, pc.dv.getUint32(o + 32, true)),
       exp: pc.dv.getUint32(o + 32, true),
       nat: pc.dv.getUint32(o, true) % 25,
       iv: lerIvs(pc.dv, o + 54),
@@ -185,4 +222,4 @@ function lerSave(caminho, core) {
   return { nome, tid, modos, party, caixas, todos: [...party, ...caixas] };
 }
 
-module.exports = { lerSave, PASSO_BOX, PASSO_PARTY, SLOTS_PC };
+module.exports = { lerSave, nivelDeExp, expDeNivel, PASSO_BOX, PASSO_PARTY, SLOTS_PC };
