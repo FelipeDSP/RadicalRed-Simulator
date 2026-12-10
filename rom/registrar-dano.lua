@@ -135,8 +135,30 @@ local function verEntradas()
 end
 
 
+-- TODO golpe executado, com dano ou sem.
+--
+-- O registro por queda de HP só vê golpe que machuca, e isso enviesa a medida
+-- de fidelidade: Nasty Plot, Bulk Up e Thunder Wave sumiriam da amostra, e são
+-- justamente as escolhas em que a IA mais se diferencia de "bater mais forte".
+-- Aqui a linha sai quando `gCurrentMove` MUDA, independentemente de dano.
+local golpeAnt = 0
+
+local function verGolpes()
+  local g = emu:read16(CURMOVE)
+  if g == golpeAnt then return end
+  golpeAnt = g
+  if g == 0 then return end
+  local a = emu:read8(ACTIVE)
+  if a >= SLOTS then return end
+  local d = (a % 2 == 0) and 1 or 0     -- em simples, o alvo é o outro banco
+  gravar(string.format("M;%d;%d;%08X;%d;%d;%d;%d;0;0;0;0;%s;%s",
+    #log, frame, emu:read32(BTYPE), g, a, emu:read8(REL), d, mon(a), mon(d)))
+end
+
+
 local function zerar()
   for s = 0, SLOTS - 1 do hpAnt[s] = nil; aberto[s] = nil; espAnt[s] = nil end
+  golpeAnt = 0
 end
 
 local function aoFrame()
@@ -154,6 +176,7 @@ local function aoFrame()
   end
   if not emLuta then emLuta = true; zerar() end
   verEntradas()
+  verGolpes()
 
   for s = 0, SLOTS - 1 do
     local sp = especie(s)

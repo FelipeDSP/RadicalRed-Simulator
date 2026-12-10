@@ -199,9 +199,13 @@ local K = C.GBA_KEY
 local fila = {}            -- lista de passos: {t=tecla} ou {w=quadros de espera}
 local passoAtual = nil
 local faseTecla = 0
--- LIGADO por padrão: é o que se quer ao carregar o script. `rede_auto(false)`
--- devolve o controle a você.
-local autoLigado = true
+-- DESLIGADO por padrão.
+--
+-- A automação de botões navega menu às cegas: não sei ler onde o cursor está,
+-- então ela infere pela borda dos menus e pela espera entre telas. Falhou duas
+-- vezes em batalha real, e insistir custava mais do que valia — a parte útil
+-- deste projeto é a DECISÃO, não o dedo. `rede_auto(true)` liga de volta.
+local autoLigado = false
 -- LIGADO enquanto a navegação de menu não estiver provada: sem ver a sequência
 -- de teclas, um erro de cursor é indistinguível de um erro de decisão.
 local verboso = true
@@ -347,8 +351,8 @@ local function aoFrame()
     if acao then
       aguardando = false
       ultimaAcao = acao
-      console:log(string.format("[rede] >>> %s  (ação %d)%s", nome or "?", acao,
-        autoLigado and "" or "   [apertando você; rede_auto(true) para automático]"))
+      -- `nome` vem do servidor já como a linha inteira do turno
+      console:log("[rede] " .. (nome or "?"))
       if acao == repetida then nRepetida = nRepetida + 1
       else repetida = acao; nRepetida = 1 end
       if nRepetida >= 6 then
@@ -392,6 +396,6 @@ if _G.RR_CB_REDE then
   pcall(function() callbacks:remove(_G.RR_CB_REDE) end)
 end
 _G.RR_CB_REDE = callbacks:add("frame", aoFrame)
-console:log("[rede] carregado. AUTOMÁTICO LIGADO — não toque no controle.")
-console:log("[rede] rede_auto(false) devolve o controle a você.")
-console:log("[rede] entre na luta; o servidor Node já deve estar rodando.")
+console:log("[rede] carregado. Modo CONSELHO: voce joga, ele diz o que fazer.")
+console:log("[rede] a cada turno sai quem esta em campo dos dois lados, com HP,")
+console:log("[rede] e a jogada recomendada com a confianca da rede.")
