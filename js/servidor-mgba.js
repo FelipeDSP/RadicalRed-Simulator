@@ -44,7 +44,19 @@ const dados = carregar();
 const core = dados.core;
 const chefe = acharChefe(dados.chefes, CHEFE);
 const rede = Rede.carregar(REDE);
-const meuTime = comoEsta(lerSave(SAVE_PADRAO, core), dados);
+/* O TIME tem de ser o da rede, não a party por padrão.
+ *
+ * Cada rede é treinada com UM build e não generaliza: medido, a rede de 98%
+ * faz 93,3% com o build dela e 0,0% com a party; a de 92% faz 88,0% com a
+ * party e 0,0% com o outro build. A diagonal é limpa dos dois lados.
+ *
+ * Então rodar rede e time trocados não degrada um pouco — zera. E o sintoma
+ * seria "a rede joga mal no jogo real", que é exatamente a conclusão errada.
+ * Por isso `--equipe` existe e o cabeçalho sempre diz qual time está em uso. */
+const EQUIPE = (DIRETO && process.argv[4]) || process.env.RR_EQUIPE || null;
+const meuTime = EQUIPE
+  ? JSON.parse(fs.readFileSync(path.resolve(EQUIPE), "utf-8"))
+  : comoEsta(lerSave(SAVE_PADRAO, core), dados);
 const conselheiro = new Conselheiro(dados, CHEFE, rede, { cfgTime: meuTime });
 
 /* RETRATO INTOCADO dos dois times, tirado antes de qualquer sincronização.
@@ -63,6 +75,12 @@ console.log(`chefe:  ${chefe.nome}`);
 console.log(`rede:   ${path.basename(REDE)} · ${espec.passos ? espec.passos.toLocaleString("pt-BR") : "?"} passos`
   + (espec.aval && espec.aval.vitoria != null
      ? ` · ${(100 * espec.aval.vitoria).toFixed(1)}% no simulador` : ""));
+console.log(`time:   ${EQUIPE ? path.basename(EQUIPE) : "a party do save"}`);
+  for (const c of meuTime) {
+    const e = core.species[c.sp];
+    console.log(`          ${((e && (e.k || e.n)) || c.sp).padEnd(22)} nv${c.lv}  `
+      + c.mv.map((m) => (core.moves[m] || {}).n || m).join(", "));
+  }
 console.log(`ponte:  ${DIR}`);
 console.log("esperando o mGBA...\n");
 }
