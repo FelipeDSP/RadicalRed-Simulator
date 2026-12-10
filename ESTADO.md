@@ -111,6 +111,44 @@ este time.
 
 ---
 
+### O currículo muda a IA de NATUREZA, não só de força
+
+Achado respondendo a uma pergunta do dono sobre o replay: "como meu Urshifu
+matou a Kartana sem tomar dano, se ele é mais lento?". **Não era bug.**
+
+Medido: a Kartana é mais rápida em todos os degraus em que aparece (vel 119 no
+0,70, 123 no 0,85, 125 no 1,00, contra 104 do Urshifu nv44). Ela agiu primeiro —
+e escolheu **Swords Dance**. As notas dizem por quê:
+
+| degrau | Grassy Glide | Swords Dance | escolhe |
+|---|---|---|---|
+| 0,70 (sem itens) | 102 (+2 maior dano) · 77% do alvo | **105** (+5 preparação) | setup |
+| 0,85 / 1,00 (com Life Orb) | **109** (+9 esse mata) · 108% | 105 | ataca |
+
+O currículo tira os itens nos degraus abaixo de 0,85. Sem Life Orb o Grassy
+Glide deixa de matar, cai de +9 para +2, e o **+5 de preparação** — a regra que
+este mesmo trabalho mediu na ROM hoje — passa na frente.
+
+**Consequência para o treino, e é séria:** nos degraus fáceis a chefe dá um
+turno de graça que **não existe na luta cheia**. Uma rede pode aprender a
+colher esses turnos e perder a taxa quando o currículo fecha. A avaliação limpa
+já roda sempre em dificuldade 1, o que protege o NÚMERO; o que não estava
+protegido era a leitura humana do replay, e por isso o painel agora estampa a
+dificuldade em cada vitória e avisa "chefe REDUZIDA, não é a luta real".
+
+Outro número do mesmo levantamento: em 200 batalhas, de 72 mortes no time da
+Erika, **30 (42%) aconteceram com o Pokémon dela não causando dano no turno** —
+21 por golpe de preparação e 9 por errar o golpe.
+
+E o Ogerpon, a outra pergunta: morre com ~60% de HP para o **Flash Cannon do
+Empoleon** (Steel é 2× no Rock dele), que tira 86% do máximo. O **Sturdy só vale
+com HP cheio**, e medido: em 196 golpes recebidos com HP cheio ele nunca
+precisou, porque nada no build mata de um golpe. A correção do Sturdy está
+certa e hoje é inerte neste cruzamento. Detalhe que apareceu no log: o Ogerpon
+recupera ~8 HP por turno — é o Grassy Terrain dela, que o motor implementa.
+
+---
+
 ### Fidelidade da IA: o gabarito da ROM
 
 **As notas exatas da ROM viraram GABARITO, e o port subiu de 57,2% para 69,8%
@@ -198,7 +236,13 @@ e **qual build** ela achou. A aposta é que a seleção troque os que tomam 4×
 (Swampert, Quagsire) por Tentacruel, Mantyke e Empoleon, os únicos em 1× — e se
 ela NÃO fizer isso, é sinal de que a mutação guiada está presa.
 
-**2. Fechar o ranking de dano.** O motor elege o mesmo golpe de maior dano que a
+**2. Decidir o que fazer com o turno de graça dos degraus fáceis.** Ver "O
+currículo muda a IA de NATUREZA" acima. Duas saídas possíveis, nenhuma medida
+ainda: dar itens à chefe em todos os degraus (o currículo passaria a mexer só em
+nível e número de Pokémon), ou subir o piso do currículo. Antes de mexer, medir:
+quanto da taxa no degrau atual vem de turnos em que a chefe não causou dano.
+
+**3. Fechar o ranking de dano.** O motor elege o mesmo golpe de maior dano que a
 ROM em **15/19 (78,9%)** das situações do lote bom, e cada divergência dessas
 custa o bônus de +9 na nota — e às vezes a decisão.
 

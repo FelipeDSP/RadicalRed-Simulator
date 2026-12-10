@@ -532,6 +532,18 @@ const MS_PINTA = 40;
 let ultimaPinta = 0;
 const MAX_QUADROS = 600;      /* trava de memória, caso um episódio não feche */
 let repEp = null, repI = 0, repTimer = null, repPausado = false;
+/* Dificuldade do currículo no momento em que o episódio FECHOU.
+ *
+ * Isto existe porque a falta dela engana de verdade: a vitória fixada como
+ * "melhor" podia ser de um degrau fácil, onde a chefe tem menos Pokémon, nível
+ * mais baixo e NENHUM item — e nada na tela dizia isso. Pior: sem item o jogo
+ * da IA dela muda de natureza. Medido na Erika: sem Life Orb, o Grassy Glide da
+ * Kartana não mata, vale +2 (nota 102) e perde para o Swords Dance (+5, nota
+ * 105); com Life Orb mata, vale +9 (nota 109) e ela ataca. Ou seja, no degrau
+ * fácil ela dá um turno de graça que na luta de verdade não existe.
+ *
+ * Um replay sem a dificuldade ao lado é uma vitória sem contexto. */
+let difAtual = null;
 
 function emReplay() { return repEp !== null; }
 
@@ -552,7 +564,9 @@ function linhaRep(e, coroa) {
   d.innerHTML = `<span class="res">${coroa ? "★" : "✓"}</span>`
     + `<span>${coroa ? "melhor · " : ""}rede #${e.rede}</span>`
     + `<span class="det">${p === 0 ? "sem perdas" : p + (p === 1 ? " caído" : " caídos")}`
-    + ` · ${e.turnos} turnos</span>`;
+    + ` · ${e.turnos} turnos`
+    + (e.dif != null ? ` · <b>dif ${e.dif.toFixed(2)}</b>${e.dif < 1 ? " (chefe reduzida)" : ""}` : "")
+    + `</span>`;
   d.onclick = () => tocar(e);
   return d;
 }
@@ -578,7 +592,11 @@ function tocar(e) {
   repEp = e; repI = 0; repPausado = false;
   $("faixaReplay").classList.add("on");
   $("repTitulo").textContent = (e.res === "vitoria" ? "✓ vitória" : "✗ derrota")
-    + ` da rede #${e.rede}`;
+    + ` da rede #${e.rede}`
+    + (e.dif != null
+        ? ` · dificuldade ${e.dif.toFixed(2)}`
+          + (e.dif < 1 ? " — chefe REDUZIDA, não é a luta real" : " — luta cheia")
+        : "");
   nLog = 0; $("log").innerHTML = "";
   listarReplays();
   proximoQuadro();
@@ -631,7 +649,7 @@ function desenhar(s) {
       /* quantos Pokémon SEUS caíram até o fim — é o critério de "melhor" */
       const perdidos = (s.meu || []).filter((m) => m.hp <= 0).length;
       const ep = { res: s.fim.res, turnos: s.fim.turno, rede: s.rede,
-                   perdidos, quadros: epAtual };
+                   perdidos, dif: difAtual, quadros: epAtual };
       vitorias.unshift(ep);
       while (vitorias.length > HIST_MAX) vitorias.pop();
       if (melhorQue(ep, melhorVit)) melhorVit = ep;
@@ -764,6 +782,7 @@ function conectar() {
   es.addEventListener("estado", (e) => desenhar(JSON.parse(e.data)));
   es.addEventListener("meta", (e) => {
     const m = JSON.parse(e.data);
+    if (m.dificuldade != null) difAtual = m.dificuldade;
     if (m.controle) { estado = m.controle; pintarControles(); }
     desenharPlacar(m);
   });
