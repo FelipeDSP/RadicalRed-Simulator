@@ -28,7 +28,7 @@ local IWRAM  = 0x03000000
 local IWRAM_N = 0x8000           -- 32 KB
 
 local DIR = "C:/Users/estud/Desktop/teste/rl-arena/ram/"
-local limite = 6
+local limite = 60
 local n = 0
 local frame = 0
 local ultimaChave = nil
@@ -70,8 +70,9 @@ local function fotografar(ia)
   -- cabecalho legivel: o que a foto contem e onde comeca cada regiao
   f:write(string.format("ewram %08x %d\n", EWRAM, EWRAM_N))
   despejar(f, EWRAM, EWRAM_N)
-  f:write(string.format("iwram %08x %d\n", IWRAM, IWRAM_N))
-  despejar(f, IWRAM, IWRAM_N)
+  -- IWRAM nao vai: TESTADO zerando-o na foto e a execucao continuou dando as
+  -- notas certas. Despejar 32 KB a mais so faria o emulador travar por mais
+  -- tempo a cada foto, e o que se quer e que ele tire muitas.
   f:write(string.format("ia %08x\n", ia))
   f:write(string.format("btype %08x\n", emu:read32(BTYPE)))
   f:close()
@@ -112,4 +113,5 @@ if _G.RR_CB_DUMP then
 end
 _G.RR_CB_DUMP = callbacks:add("frame", aoFrame)
 console:log("[dump] carregado. Entre numa batalha de chefe e jogue um turno.")
-console:log("[dump] cada foto leva alguns segundos; o emulador trava enquanto grava.")
+console:log("[dump] cada foto trava o emulador por alguns segundos. Limite: 60.")
+console:log("[dump] rrdump_limite(n) muda. Perder a luta rende MAIS fotos.")

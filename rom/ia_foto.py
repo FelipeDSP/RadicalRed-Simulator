@@ -122,8 +122,15 @@ def principal():
             continue
         nota = 100
         erro = None
+        # Os scripts ESCREVEM na struct da IA enquanto pontuam — descoberto
+        # lendo as notas gravadas DEPOIS de rodar e achando [26, -57, ...]
+        # onde estava [102, 100, ...]. Sem restaurar, o golpe seguinte decide
+        # sobre um estado que o anterior sujou.
+        salvo = [mem.ler(ia + k, 1) for k in range(0x20)]
         for nome, addr in SCRIPTS:
             # a struct precisa dizer QUAL golpe esta sendo avaliado
+            for k in range(0x20):
+                mem.escrever(ia + k, 1, salvo[k])
             mem.escrever(ia + 0x01, 1, i)
             mem.escrever(ia + 0x02, 2, mv)
             cpu = Cpu(mem)
