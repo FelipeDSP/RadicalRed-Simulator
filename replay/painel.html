@@ -150,6 +150,20 @@
   tr.melhor td { background: #58a6ff14; color: var(--texto); }
   tr.obs td:first-child::before { content: "▶ "; color: var(--azul); }
   .vazio-msg { padding: 14px 13px; color: var(--fraco); font-size: 12px; }
+  .rep {
+    display: flex; align-items: center; gap: 9px; padding: 6px 13px;
+    border-bottom: 1px solid #1c222b; cursor: pointer; font-size: 12px;
+  }
+  .rep:hover { background: #1c2430; }
+  .rep.tocando { background: #58a6ff22; }
+  .rep .res { font-weight: 700; width: 15px; text-align: center; }
+  .rep .v { color: var(--meu); } .rep .d { color: var(--inimigo); }
+  .rep .det { color: var(--fraco); margin-left: auto; font-variant-numeric: tabular-nums; }
+  #faixaReplay {
+    display: none; align-items: center; gap: 10px; padding: 7px 13px;
+    background: #58a6ff1a; border-bottom: 1px solid var(--borda); font-size: 12px;
+  }
+  #faixaReplay.on { display: flex; }
   code { background: #21262d; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 </style>
 </head>
@@ -172,6 +186,12 @@
   <div>
     <div class="caixa">
       <h2>Batalha — turno <span id="mTurno">—</span></h2>
+      <div id="faixaReplay">
+        <b id="repTitulo">replay</b>
+        <span id="repPos" style="color:var(--fraco)"></span>
+        <button id="repPausa" style="padding:2px 9px">⏸</button>
+        <button id="repVivo" style="padding:2px 9px;margin-left:auto">⏹ voltar ao vivo</button>
+      </div>
       <div id="campo">
         <div class="plataforma plat-ini"></div>
         <div class="plataforma plat-meu"></div>
@@ -191,6 +211,13 @@
     <div class="caixa">
       <h2>O que a rede fez</h2>
       <div id="log"><div class="vazio-msg">aguardando a primeira jogada…</div></div>
+    </div>
+    <div class="caixa">
+      <h2>Últimas batalhas desta rede
+        <label style="float:right;font-weight:400;text-transform:none;letter-spacing:0">
+          <input type="checkbox" id="soVit"> só vitórias</label>
+      </h2>
+      <div id="replays"><div class="vazio-msg">a primeira batalha termina daqui a pouco…</div></div>
     </div>
     <div class="caixa">
       <h2>População — dificuldade cheia</h2>
@@ -348,7 +375,106 @@ function trocarSprite(hosp, m, costas, chave) {
 }
 
 let nLog = 0;
+
+/* ---------- histórico e replay ----------
+ *
+ * Só o ambiente observado é transmitido, então guardar os quadros dele no
+ * NAVEGADOR custa nada e dá o replay de graça: nenhuma volta ao servidor, e
+ * funciona com o treino pausado. ~25 quadros por batalha, 12 batalhas.
+ *
+ * Por que isso importa e não é enfeite: a rede converge para o caminho de maior
+ * recompensa, inclusive quando esse caminho é um furo do motor. Os quatro
+ * exploits que já apareceram no treino saíram de ASSISTIR, nenhum de ler código.
+ * Uma taxa de vitória alta sem replay lido é uma hipótese, não um resultado. */
+const HIST_MAX = 12;
+let epAtual = [];
+const historico = [];
+let repEp = null, repI = 0, repTimer = null, repPausado = false;
+
+function emReplay() { return repEp !== null; }
+
+function listarReplays() {
+  const alvo = $("replays");
+  const so = $("soVit").checked;
+  const lista = historico.filter((e) => !so || e.res === "vitoria");
+  if (!lista.length) {
+    alvo.innerHTML = `<div class="vazio-msg">${so ? "nenhuma vitória ainda." : "a primeira batalha termina daqui a pouco…"}</div>`;
+    return;
+  }
+  alvo.innerHTML = "";
+  for (const e of lista) {
+    const d = document.createElement("div");
+    d.className = "rep" + (e === repEp ? " tocando" : "");
+    const v = e.res === "vitoria";
+    d.innerHTML = `<span class="res ${v ? "v" : "d"}">${v ? "✓" : "✗"}</span>`
+      + `<span>rede #${e.rede} · ${v ? "vitória" : "derrota"}</span>`
+      + `<span class="det">${e.turnos} turnos · ${e.quadros.length} jogadas</span>`;
+    d.onclick = () => tocar(e);
+    alvo.append(d);
+  }
+}
+
+function tocar(e) {
+  pararReplay();
+  repEp = e; repI = 0; repPausado = false;
+  $("faixaReplay").classList.add("on");
+  $("repTitulo").textContent = (e.res === "vitoria" ? "✓ vitória" : "✗ derrota")
+    + ` da rede #${e.rede}`;
+  nLog = 0; $("log").innerHTML = "";
+  listarReplays();
+  proximoQuadro();
+}
+
+function proximoQuadro() {
+  if (!repEp) return;
+  if (repI >= repEp.quadros.length) { $("repPos").textContent = "fim"; return; }
+  pintarQuadro(repEp.quadros[repI]);
+  $("repPos").textContent = `jogada ${repI + 1} de ${repEp.quadros.length}`;
+  repI++;
+  if (!repPausado) {
+    /* usa a MESMA velocidade do freio; "sem freio" vira 450 ms, senão o replay
+       passaria rápido demais para ser lido — que é o ponto dele */
+    const ms = estado.msPorPasso > 0 ? Math.max(180, estado.msPorPasso) : 450;
+    repTimer = setTimeout(proximoQuadro, ms);
+  }
+}
+
+function pararReplay() {
+  if (repTimer) clearTimeout(repTimer);
+  repTimer = null;
+}
+
+function voltarAoVivo() {
+  pararReplay();
+  repEp = null; repI = 0;
+  $("faixaReplay").classList.remove("on");
+  nLog = 0; $("log").innerHTML = "";
+  listarReplays();
+}
+
+$("repVivo").onclick = voltarAoVivo;
+$("repPausa").onclick = () => {
+  repPausado = !repPausado;
+  $("repPausa").textContent = repPausado ? "▶" : "⏸";
+  if (!repPausado) proximoQuadro();
+};
+$("soVit").onchange = listarReplays;
+
+/** chega um quadro AO VIVO: entra no histórico sempre; só pinta se não houver
+    replay na tela, senão o replay seria atropelado pelo treino */
 function desenhar(s) {
+  epAtual.push(s);
+  if (s.fim) {
+    historico.unshift({ res: s.fim.res, turnos: s.fim.turno, rede: s.rede,
+                        quadros: epAtual });
+    epAtual = [];
+    while (historico.length > HIST_MAX) historico.pop();
+    listarReplays();
+  }
+  if (!emReplay()) pintarQuadro(s);
+}
+
+function pintarQuadro(s) {
   $("mTurno").textContent = s.turno ?? "—";
   $("mRede").textContent = s.rede;
   $("mDif").textContent = (s.dificuldade ?? 1).toFixed(2);

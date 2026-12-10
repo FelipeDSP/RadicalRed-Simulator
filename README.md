@@ -121,6 +121,37 @@ equivalência roda.
 **Isso afeta o app de monotype também:** todo time que o otimizador equipar com
 um desses três golpes recebe nota inflada.
 
+## Painel ao vivo
+
+```bash
+.venv/Scripts/python.exe py/populacao.py --chefe Surge --redes 16 --painel 8731
+# abre http://localhost:8731
+```
+
+Mostra a **melhor rede do momento** jogando, com sprites, barras de HP, o log do
+motor jogada a jogada e a recompensa que ela recebeu por cada uma. Clicar numa
+linha do placar troca para aquela rede. As últimas 12 batalhas ficam guardadas
+no navegador e podem ser revistas quadro a quadro, com filtro de só vitórias.
+
+**Pausar e desacelerar funcionam de verdade**, e o truque é não estar no PPO: o
+Python fica BLOQUEADO lendo a resposta de cada passo, então o servidor atrasa a
+resposta e o treino inteiro obedece. Zero linha de mudança no treinador, e
+nenhum risco de o freio e o aprendizado saírem de sincronia. Verificado de ponta
+a ponta: com o botão apertado, o contador de passos para.
+
+O freio é global de propósito — um passo move os N ambientes juntos, que é o que
+dá a vazão, então não existe "desacelerar só o que estou assistindo". Quem
+assiste a 1 jogada/s está treinando a 1 jogada/s.
+
+Só o ambiente observado monta retrato (um `if` por passo quando ninguém olha).
+
+### Por que o replay não é enfeite
+
+A rede converge para o caminho de maior **recompensa** — inclusive quando esse
+caminho é um furo do motor, e inclusive quando ele não é vitória. Os quatro
+exploits que já apareceram saíram de assistir; **nenhum** de ler código. Taxa de
+vitória sem replay lido é hipótese, não resultado.
+
 ## A IA do chefe veio da ROM, não de palpite
 
 A pergunta que manda no projeto é "a IA do chefe está igual à do jogo?", porque
