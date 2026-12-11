@@ -259,13 +259,27 @@ local CUR_TIME  = 0x0203B0A9
 -- No cap de nível não há subida de nível, então na luta de chefe o risco some;
 -- mesmo assim o A só sai com os dois sinais juntos, nunca por tempo.
 local F_ANIM    = 0x0802E3B5
+local F_POS_NOCAUTE = 0x08030611   -- ver a regra (2b) em tocarFila
 local TXT_STATE = 0x03000C81
 -- Estados do impressor que ESPERAM BOTÃO (RenderText do FireRed): 1 WAIT,
 -- 2 CLEAR (espera e limpa), 3 SCROLL_START (espera e rola). Medido: "Urshifu
 -- desmaiou!" deu 1; "Feraligatr desmaiou!" deu 2 — e a regra que só aceitava 1
 -- deixou o jogo parado na segunda. 0 é imprimindo, 6 é pausa por tempo.
 local TXT_ESPERA = { [1] = true, [2] = true, [3] = true }
-local esperandoA = 0
+local quietaN, quietaAss = 0, ""
+local ultimoGolpeVisto = 0
+-- RAM que toda animação mexe e nenhuma espera por tecla mexe
+local function assinaturaBatalha()
+  local t = {}
+  for s2 = 0, 1 do
+    local o = MONS + s2 * STRIDE
+    t[#t + 1] = string.format("%d:%d:%d:%d:%d", emu:read16(o + 0x28), emu:read32(o + 0x18),
+      emu:read32(o + 0x1C), emu:read32(o + 0x4C), emu:read32(o + 0x50))
+  end
+  t[#t + 1] = emu:read16(CURMOVE)
+  t[#t + 1] = emu:read16(0x02023F1C)        -- gBattleWeather
+  return table.concat(t, ";")
+end
 
 local K = C.GBA_KEY
 local NOMES = {}
@@ -292,6 +306,7 @@ end
 
 local function apertar(t)
   tecla = t; faseTecla = 0
+  nRepetida = 0            -- tecla saiu: a contagem de "botão sem efeito" recomeça
   if verboso then log("[rede] tecla " .. (NOMES[t] or tostring(t))) end
 end
 
@@ -337,18 +352,48 @@ end
 -- Roda a cada quadro. Devolve true enquanto há objetivo em curso.
 local function tocarFila()
   if alvo == nil then
-    -- sem objetivo: só a caixa de texto com ▼ merece um A, e só depois de 20
-    -- quadros parada nos dois sinais, com folga de 30 quadros entre apertos
-    if autoLigado and tecla == nil and emu:read32(BTYPE) ~= 0
-       and emu:read32(CTRL) == F_ANIM and TXT_ESPERA[emu:read8(TXT_STATE)] then
-      esperandoA = esperandoA + 1
-      if esperandoA >= 20 then
-        esperandoA = -30
-        apertar(K.A)
-        return true
+    -- Sem objetivo. Três casos em que o jogo espera por MIM sem ser menu:
+    --
+    -- (1) caixa de texto com ▼, ponteiro de "animação" (0x0802E3B5). O estado
+    --     do impressor em 0x03000C81 valeu 1 e 2 na sandbox e 0 na luta real do
+    --     dono — o slot do impressor não é fixo, então esse sinal caiu. O
+    --     critério agora é QUIETUDE: a RAM da batalha (os dois gBattleMons,
+    --     golpe atual, clima) sem mudar por 90 quadros em "animação" é espera
+    --     por tecla. Animação de verdade mexe nessa RAM (HP, estágios, golpe).
+    --     Um A a mais numa animação longa só acelera texto.
+    -- (2) tela do time com o MEU ativo vivo: é a pergunta "trocar Pokémon?"
+    --     depois de um nocaute inimigo (modo Shift). B = não trocar; a decisão
+    --     de trocar é da rede, no menu, não aqui.
+    -- (3) ponteiro desconhecido parado: registra no log a cada 300 quadros,
+    --     para a regra seguinte nascer de dado.
+    if autoLigado and tecla == nil and emu:read32(BTYPE) ~= 0 then
+      local f = emu:read32(CTRL)
+      if f == F_ANIM then
+        local a = assinaturaBatalha()
+        if a == quietaAss then quietaN = quietaN + 1 else quietaN = 0; quietaAss = a end
+        if quietaN >= 90 then
+          quietaN = 0
+          log("[rede] ▼ (quietude em animação): A")
+          apertar(K.A)
+          return true
+        end
+      elseif f == F_POS_NOCAUTE then
+        -- Ponteiro visto na luta real logo após o NOCAUTE INIMIGO (Ogerpon
+        -- caiu, Empoleon a 86 HP), parado por milhares de quadros. O dono
+        -- confirmou: o Radical Red joga sempre em modo SET, não há pergunta de
+        -- troca — é só a caixa de texto do nocaute, com um handler próprio.
+        -- B avança texto como A e, por não confirmar nada, é a tecla segura.
+        quietaN = quietaN + 1
+        if quietaN >= 60 then quietaN = 0; log("[rede] pós-nocaute inimigo (0x08030611): B"); apertar(K.B); return true end
+      elseif f == F_TIME and hp(0) > 0 then
+        quietaN = quietaN + 1
+        if quietaN >= 30 then quietaN = 0; log("[rede] tela do time sem pedido (troca após nocaute?): B"); apertar(K.B); return true end
+      elseif f ~= F_ACAO and f ~= F_GOLPE and f ~= F_TIME and f ~= F_POS_NOCAUTE then
+        quietaN = quietaN + 1
+        if quietaN % 300 == 0 then log(string.format("[rede] parado em ponteiro desconhecido 0x%08X há %d quadros (hp0=%d)", f, quietaN, hp(0))) end
+      else
+        quietaN = 0
       end
-    else
-      if esperandoA > 0 then esperandoA = 0 elseif esperandoA < 0 then esperandoA = esperandoA + 1 end
     end
     if tecla == nil then return false end
   end
@@ -484,6 +529,16 @@ local function aoFrame()
 
   verRoster()
 
+  -- O GOLPE QUE A CHEFE USOU, lido quando gCurrentMove muda com o atacante no
+  -- banco 1 (0x02023D6B). A autópsia da luta real contra a Erika precisou
+  -- disto e não tinha: "Kartana tirou 59% da Primarina" não diz se foi Grassy
+  -- Glide (o sim previa 173%) ou Cut — e a diferença é a pergunta inteira.
+  local cm = emu:read16(CURMOVE)
+  if cm ~= 0 and cm ~= ultimoGolpeVisto and emu:read8(0x02023D6B) == 1 then
+    ultimoGolpeVisto = cm
+    log(string.format("[rede] chefe (espécie %d) usou o golpe %d · meu hp %d", especie(1), cm, hp(0)))
+  end
+
   -- quem ENTROU em campo agora leva cooldown 1; o decremento acontece a cada
   -- decisão (abaixo), que é onde o motor também decrementa
   for s = 0, 1 do
@@ -496,7 +551,20 @@ local function aoFrame()
   -- e é o mesmo critério que o auto-ia.lua usou para coletar milhares de
   -- decisões reais, então já se sabe que funciona na prática.
   local a = assinatura()
-  if a == assinaturaAnt then parado = parado + 1 else parado = 0; assinaturaAnt = a; aguardando = false end
+  -- Mudou a situação (HP, golpe, quem está em campo): a resposta em curso vale
+  -- para um estado que já não existe, então ela é descartada — E a pergunta
+  -- fica liberada de novo. Sem o segundo passo o menu ficava aberto com a
+  -- resposta pronta no arquivo e ninguém a lendo: aconteceu na luta real
+  -- (Ogerpon curou 11%→17% pelo Grassy Terrain logo após o pedido) e na
+  -- sandbox (Seismic Toss), onde eu culpei só o servidor-fantasma.
+  if a == assinaturaAnt then parado = parado + 1
+  else
+    parado = 0; assinaturaAnt = a; aguardando = false; perguntei = false
+    -- estado mudou: a mesma resposta de novo NÃO é botão sem efeito. A trava
+    -- das 6 repetições disparou na luta real com Ice Punch recomendado 6
+    -- vezes seguidas em turnos diferentes — correto da rede, errado da trava.
+    nRepetida = 0
+  end
 
   -- Antes: "nada muda há 40 quadros". Agora: o ponteiro do controlador diz que
   -- o menu de ação está aberto (ou a tela do time, se o seu caiu).

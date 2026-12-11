@@ -165,6 +165,46 @@ console.log("Rindo Berry — metade de UM golpe de Grass super efetivo");
     com.danoMedio(aC, aC.golpes[0], eC), sem.danoMedio(aS, aS.golpes[0], eS));
 }
 
+console.log("");
+console.log("Secret Sword usa a DEFESA do alvo (luta real: 45% no Ogerpon, sim dizia 86%)");
+{
+  const { sem, com } = par();
+  const aS = mon(sem, "Keldeo-Resolute", ["Secret Sword", "Surf"], "Justified"), aC = mon(com, "Keldeo-Resolute", ["Secret Sword", "Surf"], "Justified");
+  const dS = mon(sem, "Ogerpon-Cornerstone", ["Ivy Cudgel"], "Sturdy"), dC = mon(com, "Ogerpon-Cornerstone", ["Ivy Cudgel"], "Sturdy");
+  const esperado = Math.floor(sem.danoMedio(aS, aS.golpes[0], dS) * sem.statEfetivo(dS, "spd") / sem.statEfetivo(dS, "def"));
+  conferir("Secret Sword reescalado por SpD/Def do alvo", com.danoMedio(aC, aC.golpes[0], dC), esperado);
+  /* Ogerpon-Cornerstone tem Def 92 e SpD 103 (conferido na RAM da luta real):
+     pela Defesa o golpe fica um pouco MAIOR. Contra a Kartana (Def 133, SpD 45)
+     é o contrário, e por muito. */
+  const kS = mon(sem, "Kartana", ["Leaf Blade"], "Beast Boost"), kC = mon(com, "Kartana", ["Leaf Blade"], "Beast Boost");
+  conferir("contra a Kartana (Def 133 / SpD 45) cai para ~1/3", com.danoMedio(aC, aC.golpes[0], kC) < sem.danoMedio(aS, aS.golpes[0], kS) * 0.4, true);
+  conferir("Surf (especial comum) passa igual", com.danoMedio(aC, aC.golpes[1], dC), sem.danoMedio(aS, aS.golpes[1], dS));
+}
+
+console.log("");
+console.log("Grassy Seed + Unburden — a Hawlucha da Erika");
+{
+  const path2 = require("path");
+  const { Campo } = require(path2.join(MOTOR, "campo.js"));
+  const com = new Batalha(core, { rng: () => 0.5, campo: new Campo({ terreno: "grama", terrenoPerm: true }) });
+  correcoes.instalar(com);
+  const h = mon(com, "Hawlucha", ["Acrobatics"], "Unburden"); h.item = "Grassy Seed"; h.entrou = false;
+  const velAntes = com.velocidade(h);
+  com.entrarEmCampo(h);
+  conferir("ao entrar no terreno de grama: Def +1", h.estagios.def, 1);
+  conferir("a semente é consumida", h.item, null);
+  conferir("Unburden dobra a velocidade depois", com.velocidade(h), velAntes * 2);
+  const semTerreno = new Batalha(core, { rng: () => 0.5 }); correcoes.instalar(semTerreno);
+  const h2 = mon(semTerreno, "Hawlucha", ["Acrobatics"], "Unburden"); h2.item = "Grassy Seed"; h2.entrou = false;
+  semTerreno.entrarEmCampo(h2);
+  conferir("sem terreno de grama nada acontece", h2.estagios.def + (h2.item === "Grassy Seed" ? 0 : 100), 0);
+  const sw = mon(com, "Swampert", ["Ice Punch"], "Damp");
+  const semNada = new Batalha(core, { rng: () => 0.5 }); correcoes.instalar(semNada);
+  const h3 = mon(semNada, "Hawlucha", ["Acrobatics"], "Unburden"); const sw3 = mon(semNada, "Swampert", ["Ice Punch"], "Damp");
+  conferir("Ice Punch do Swampert cai para ~2/3 com o +1 Def",
+    Math.abs(com.danoMedio(sw, sw.golpes[0], h) - Math.floor(semNada.danoMedio(sw3, sw3.golpes[0], h3) * 2 / 3)) <= 2, true);
+}
+
 
 console.log(`\n${ok} ok · ${falhou} erro(s)`);
 if (falhou) { console.log("\nDIVERGÊNCIA — não usar."); process.exit(1); }

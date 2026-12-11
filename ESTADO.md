@@ -64,6 +64,54 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
+### 11/12, noite: A PRIMEIRA LUTA REAL — o script jogou a Erika sozinho e perdeu por pouco
+
+Save gerado com o build de 75% (ver abaixo), `rede_auto(true)` na frente da
+Erika, dono sem tocar no controle. **31 decisões executadas pelo dedo**, 5 dos 6
+dela caíram; a derrota veio da Hawlucha, que terminou a 34%.
+
+| turno | o que aconteceu | o sim previa |
+|---|---|---|
+| Keldeo Secret Sword → Ogerpon | 100% → 11% em UM golpe | 86% ✓ |
+| Ogerpon Power Whip → Keldeo | 84%, depois matou (ele é mais rápido) | 88% ✓ |
+| Empoleon Flash Cannon → Ogerpon | matou dos 17% | 78% ✓ |
+| Sceptile-Mega → Empoleon | matou de 67% | High Horsepower 70% ✓ |
+| Urshifu Ice Punch → Sceptile-Mega | matou de 100% | 146% ✓ |
+| Urshifu vs Slowbro-Galar | 6 turnos, ~15% por golpe vs ~20% recebidos | 22% / Flamethrower 17% ✓ |
+| Toxtricity → Urshifu | matou de 48% | Boomburst 90% ✓ |
+| Primarina Moonblast → Toxtricity | matou dos 43% | 31% ✓ |
+| Kartana → Primarina | 100% → 41% em um golpe | Grassy Glide 173% ✗ (Cut? sem log do golpe) |
+| Gyarados Temper Flare → Kartana | matou dos 45% | 99% ✓ |
+| **Swampert Ice Punch → Hawlucha** | **32% e 34%** | **49% ✗** — 2/3 exatos: **Grassy Seed, +1 Def** |
+| **Hawlucha** vs Gyarados (37%) e Swampert (100%) | agiu primeiro, matou os dois | sim não tinha **Unburden** (velocidade ×2 após consumir a semente) |
+
+**Três correções nasceram daqui**, todas com teste (`correcoes.test.js` 30/30):
+Grassy Seed (+1 Def ao entrar no terreno, consome), Unburden (velocidade ×2
+com item consumido), e Secret Sword/Psyshock/Psystrike pela Defesa do alvo
+(mecânica correta; na Kartana, Def 133 / SpD 45, cai para ~1/3). Flags
+`sementes` e `golpesDef`.
+
+**O que a correção faz com o número:** a mesma rede e o mesmo time no sim,
+política estocástica, 300 lutas: **67% → 58%** de vitória; nocautes da Hawlucha
+184 → 233. A luta real foi uma derrota dentro do esperado de uma política de
+~60%, contra uma Hawlucha mais forte do que a do treino. A população foi
+**retomada do checkpoint** contra a Erika corrigida (`--retomar`).
+
+**Bugs do script que a luta real revelou (todos corrigidos):**
+- resposta pronta e ninguém lendo: ao mudar a assinatura (cura do terreno) a
+  espera era descartada mas a pergunta não era refeita → agora refaz;
+- trava das "6 repetições" disparando por respostas iguais legítimas em turnos
+  diferentes → só conta se nada aconteceu entre elas (nem tecla, nem estado);
+- caixa "X desmaiou!" com o impressor de texto num slot diferente da sandbox →
+  detecção por QUIETUDE da RAM da batalha (90 quadros) em vez de byte fixo;
+- tela pós-nocaute inimigo (`0x08030611`, modo Set, só texto) → B.
+- a partir de agora o log registra **o golpe que a chefe usou** a cada turno.
+
+**Stats, tipos, habilidades e itens dos 6 da Erika lidos da RAM da luta real
+batem 100% com o simulador** — a base de dados do chefe está certa.
+
+---
+
 ### 11/12, fim de tarde: o pool passa a usar a MOCHILA do save (TMs e itens)
 
 A corrida legal da Erika ficou 23M de passos em 0,85 com as 12 redes em 0% —

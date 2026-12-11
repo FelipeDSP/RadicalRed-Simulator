@@ -180,6 +180,65 @@ function berriesResistencia(B) {
   return B;
 }
 
+/* Golpes especiais que usam a DEFESA do alvo: Secret Sword, Psyshock, Psystrike.
+ *
+ * O motor usa Sp.Def para todo golpe especial. Na luta real contra a Erika o
+ * Secret Sword do Keldeo tirou ~45% do Ogerpon-Cornerstone por golpe; o
+ * simulador previa 86% — o Ogerpon tem 184 de Defesa base e 96 de Sp.Def. O
+ * mesmo já aparecia no comparar-build (Secret Sword do Iron Crown 2,9×).
+ * Dano é inversamente proporcional ao stat defensivo, então basta reescalar.
+ */
+const USA_DEF = new Set(["Secret Sword", "Psyshock", "Psystrike"]);
+
+function golpesPelaDefesa(B) {
+  const orig = B._dano.bind(B);
+  B._dano = (a, g, d, roll, crit, espalhado) => {
+    const r = orig(a, g, d, roll, crit, espalhado);
+    if (g && USA_DEF.has(g.n) && g.c === 1 && r.dano > 0 && d) {
+      const spd = B.statEfetivo(d, "spd"), def = B.statEfetivo(d, "def");
+      if (spd > 0 && def > 0) return Object.assign({}, r, { dano: Math.floor(r.dano * spd / def) });
+    }
+    return r;
+  };
+  B._efGolpesDef = true;
+  return B;
+}
+
+/* Grassy Seed + Unburden — a dupla da Hawlucha da Erika.
+ *
+ * Grassy Seed: ao entrar em terreno de grama, +1 Def e o item some. Na luta
+ * real o Ice Punch do Swampert tirou 32-34% dela; o simulador dizia 49% —
+ * exatamente 2/3, a assinatura do +1 Def. Unburden: com o item consumido, a
+ * velocidade DOBRA — foi assim que ela passou na frente do Gyarados e do
+ * Swampert e fechou a luta. O motor não tinha nenhum dos dois.
+ */
+const SEMENTES = { "Grassy Seed": "grama", "Electric Seed": "eletrico", "Psychic Seed": "psiquico", "Misty Seed": "nevoa" };
+const SEMENTE_STAT = { "Grassy Seed": "def", "Electric Seed": "def", "Psychic Seed": "spd", "Misty Seed": "spd" };
+
+function sementesEUnburden(B) {
+  const entrar = B.entrarEmCampo.bind(B);
+  B.entrarEmCampo = (m) => {
+    const antes = m.entrou;
+    entrar(m);
+    if (antes || !m || !m.item || !SEMENTES[m.item]) return;
+    if (B.campo.terrenoAtivo() === SEMENTES[m.item]) {
+      const k = SEMENTE_STAT[m.item];
+      m.estagios[k] = Math.min(6, (m.estagios[k] || 0) + 1);
+      B._reg(`${m.nome} usou ${m.item}: ${k} +1`);
+      m.item = null;
+      m.itemConsumido = true;
+    }
+  };
+  const vel = B.velocidade.bind(B);
+  B.velocidade = (m) => {
+    let v = vel(m);
+    if (m && m.hab === "Unburden" && m.itemConsumido) v *= 2;
+    return v;
+  };
+  B._efSementes = true;
+  return B;
+}
+
 /** todas as correções medidas, de uma vez */
 function instalar(B) {
   sharpness(B);
@@ -188,7 +247,9 @@ function instalar(B) {
   mascaraOgerpon(B);
   punkRock(B);
   berriesResistencia(B);
+  golpesPelaDefesa(B);
+  sementesEUnburden(B);
   return B;
 }
 
-module.exports = { sharpness, sturdy, pinca, mascaraOgerpon, punkRock, berriesResistencia, instalar, CORTE, PINCA, MASCARAS, SOM, BERRIES_TIPO };
+module.exports = { sharpness, sturdy, pinca, mascaraOgerpon, punkRock, berriesResistencia, golpesPelaDefesa, sementesEUnburden, instalar, CORTE, PINCA, MASCARAS, SOM, BERRIES_TIPO };

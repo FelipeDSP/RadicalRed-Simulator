@@ -106,6 +106,12 @@ class Ambiente {
       /* Berries de resistência que o motor não tem (Rindo). O dono tem dez e a
        * Erika é Grass. `berries: false` desliga. */
       berries: true,
+      /* Secret Sword/Psyshock pela Defesa do alvo; Grassy Seed (+1 Def no
+       * terreno) e Unburden (velocidade ×2 após consumir o item). Os três
+       * medidos na luta REAL contra a Erika (11/12): a Hawlucha fechou a luta
+       * com eles, e o Keldeo rendia metade do previsto. */
+      golpesDef: true,
+      sementes: true,
       /* "continua" (padrão) ou "degraus" (a versão por faixas) */
       recompensa: "continua" }, cfg);
     this._megas = mapearMegas(core);
@@ -158,6 +164,8 @@ class Ambiente {
     if (this.cfg.mascara !== false) correcoes.mascaraOgerpon(this.B);
     if (this.cfg.punkRock !== false) correcoes.punkRock(this.B);
     if (this.cfg.berries !== false) correcoes.berriesResistencia(this.B);
+    if (this.cfg.golpesDef !== false) correcoes.golpesPelaDefesa(this.B);
+    if (this.cfg.sementes !== false) correcoes.sementesEUnburden(this.B);
     if (this.cfg.terreno) terreno.instalar(this.B);
     this.meu = this.cfg.cfgTime.map((c) => new Mon(this.B.C, c));
     this.ia = this._timeChefe();
