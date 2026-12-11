@@ -44,7 +44,7 @@ const OFF_PARTY = 0x038;
 const OFF_GOLPES = 44;        /* substrutura Attacks: 4×u16 golpes, depois 4×u8 PP */
 const OFF_PP = 52;
 const OFF_PPBONUS = 40;       /* substrutura Growth */
-const OFF_PID = 0, OFF_APELIDO = 8, OFF_SP = 32, OFF_EXP = 36;
+const OFF_PID = 0, OFF_APELIDO = 8, OFF_SP = 32, OFF_ITEM = 34, OFF_EXP = 36;
 const OFF_EV = 56, OFF_IV = 72, OFF_NIVEL = 84, OFF_HP = 86, OFF_MAXHP = 88;
 /* stats de batalha na ordem da gen 3: maxhp, atk, def, VEL, spa, spd */
 const ORDEM_ST = ["atk", "def", "spe", "spa", "spd"];
@@ -249,6 +249,14 @@ function aplicarTime(buf, plano, core, B) {
       pidComNatureza(dv.getUint32(o + OFF_PID, true), nat, slotHab), true);
     escreverApelido(buf, o + OFF_APELIDO, esp.k || esp.n);
     dv.setUint16(o + OFF_SP, cfg.sp, true);
+    /* item segurado: o build do simulador carrega item por slot (Rindo no
+       Keldeo, por exemplo) e a avaliação foi feita COM ele. Nome -> id pelo
+       rr-core; sem item grava 0, inclusive por cima do que o slot segurava,
+       porque o número da rede vale para o build exato. */
+    const itemId = cfg.item
+      ? +(Object.entries(core.items).find(([, n]) => n === cfg.item) || [0])[0]
+      : 0;
+    dv.setUint16(o + OFF_ITEM, itemId, true);
     /* Preserva a experiência quando espécie e nível não mudam. Reescrever com o
        limiar exato do nível jogaria fora o progresso dentro do nível — medido:
        o Tentacruel dele tem 58.330 e o limiar do 36 é 58.320, então uma troca

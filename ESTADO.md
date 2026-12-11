@@ -91,6 +91,15 @@ mutações, e por espécie: booster de tipo só com STAB, Black Sludge só em
 Poison. O build atravessa o Python opaco, então checkpoints antigos (sem
 `item`) seguem válidos (`item: null`).
 
+**Save gerado para a Erika (11/12, 11:34):** `mgba/PKM Radical Red [PT-BR]
+Golpes em Português.erika.sav` — arquivo NOVO ao lado do original, party = o
+build da rede 5 (75% na avaliação limpa): Keldeo @Rindo, Urshifu @Wacan,
+Gyarados, Swampert, Primarina, Empoleon @Sitrus, todos nv44, relido sem
+divergência. O editor passou a gravar o ITEM segurado (`OFF_ITEM = 34`). A
+Starmie da party foi sobrescrita pelo Empoleon (o da caixa continua lá). Rede e
+time para a ponte: `rede-erika.json` / `time-erika.json`; servidor:
+`node js/servidor-mgba.js Erika rede-erika.json time-erika.json`.
+
 **TMs são reutilizáveis no Radical Red** (confirmado pelo dono em 11/12): o
 mesmo TM pode aparecer em mais de um Pokémon do build — Ice Punch (TM101) em
 Urshifu e Swampert, por exemplo. Não limitar.

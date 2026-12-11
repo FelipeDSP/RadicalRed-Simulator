@@ -1,0 +1,188 @@
+[
+ {
+  "sp": 757,
+  "lv": 44,
+  "nat": 10,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   548,
+   61,
+   728,
+   358
+  ],
+  "item": "Rindo Berry",
+  "hab": "Justified",
+  "_nome": "Keldeo-Resolute",
+  "_origem": "party"
+ },
+ {
+  "sp": 1207,
+  "lv": 44,
+  "nat": 3,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   8,
+   280,
+   249,
+   417
+  ],
+  "item": "Wacan Berry",
+  "hab": "Unseen Fist",
+  "_nome": "Urshifu-Rapid-Strike",
+  "_origem": "party"
+ },
+ {
+  "sp": 130,
+  "lv": 44,
+  "nat": 3,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   432,
+   826,
+   263,
+   37
+  ],
+  "item": null,
+  "hab": "Intimidate",
+  "_nome": "Gyarados",
+  "_origem": "party"
+ },
+ {
+  "sp": 285,
+  "lv": 44,
+  "nat": 20,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   91,
+   617,
+   8,
+   385
+  ],
+  "item": null,
+  "hab": "Damp",
+  "_nome": "Swampert",
+  "_origem": "party"
+ },
+ {
+  "sp": 947,
+  "lv": 44,
+  "nat": 21,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   464,
+   94,
+   612,
+   196
+  ],
+  "item": null,
+  "hab": "Liquid Voice",
+  "_nome": "Primarina",
+  "_origem": "party"
+ },
+ {
+  "sp": 448,
+  "lv": 44,
+  "nat": 15,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   449,
+   57,
+   764,
+   61
+  ],
+  "item": "Sitrus Berry",
+  "hab": "Torrent",
+  "_nome": "Empoleon",
+  "_origem": "caixa"
+ }
+]
