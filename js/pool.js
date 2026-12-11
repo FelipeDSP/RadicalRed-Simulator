@@ -19,6 +19,7 @@ const { formaFinal } = require("./time.js");
 const { habReal } = require("./save.js");
 const { MOTOR } = require("./dados.js");
 const G = require(path.join(MOTOR, "golpes.js"));
+const H = require(path.join(MOTOR, "hardcore.js"));
 
 /**
  * O nível com que TODO Pokémon entra: o do seu Pokémon de MAIOR nível.
@@ -88,6 +89,13 @@ function montarPool(save, dados, chefe, B, opts = {}) {
     golpes = golpes.filter((mv) => {
       const m = core.moves[mv];
       if (!m) return false;
+      /* Hardcore PROÍBE golpes do jogador — todos os 39 de setup, Toxic, Taunt...
+       * O pool nunca consultava isso, e o build campeão contra a Erika saiu com
+       * Bulk Up no Urshifu e Substitute no Greninja: a rede ganhava com um plano
+       * que o dono não pode executar no jogo. Foi uma das razões de ele não
+       * conseguir reproduzir o replay. A lista é a planilha oficial, em
+       * hardcore.js, e vale só para o jogador — o chefe usa o que quiser. */
+      if (!H.golpeLegal(m.n, nome(v.sp))) return false;
       return G.suportado({ ...m, pp: m.pp, id: mv });
     });
     if (!golpes.length) continue;
@@ -99,7 +107,9 @@ function montarPool(save, dados, chefe, B, opts = {}) {
       nat: v.nat,
       /* a habilidade que o JOGO dá, não a oculta que o `habPadrao` devolveria.
          O bit vem do save e a evolução o mantém. */
-      hab: habReal(v.sp, v.altHab, core),
+      /* idem para habilidade: a planilha troca as banidas (Moxie, Beast Boost,
+         Drizzle...) por outra, e é a trocada que vale em campo */
+      hab: H.habEfetiva(habReal(v.sp, v.altHab, core)),
       altHab: v.altHab,
     });
   }

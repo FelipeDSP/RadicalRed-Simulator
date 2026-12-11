@@ -48,7 +48,8 @@ OFF = {
     "spa": (0x08, 2), "spd": (0x0A, 2),
     "mv0": (0x0C, 2), "mv1": (0x0E, 2), "mv2": (0x10, 2), "mv3": (0x12, 2),
     "ivs": (0x14, 4),
-    "stages": (0x18, 0),          # s8[8], escrito à mão
+    "tipo3":  (0x18, 1),          # terceiro tipo do CFRU; 20 = em branco
+    "stages": (0x19, 0),          # s8[7], escrito à mão (atk..evasão)
     "ability": (0x20, 1), "tipo1": (0x21, 1), "tipo2": (0x22, 1),
     "pp": (0x24, 0),              # u8[4]
     "hp": (0x28, 2), "nivel": (0x2A, 1), "amizade": (0x2B, 1),
@@ -90,7 +91,12 @@ class Cenario:
         for k in range(4):
             e(o + 0x0C + 2 * k, 2, golpes[k] if k < len(golpes) else 0)
         e(o + 0x14, 4, 0x3FFFFFFF)                 # IVs 31
-        for k in range(8):
+        # +0x18 NÃO é estágio de HP: no CFRU é o TERCEIRO TIPO, e 20 = em branco.
+        # Escrever 6 ali dava Bug a todo combatente (resiste Grass/Fighting/Ground,
+        # toma 2× de Fire/Flying/Rock) — era o "desvio de 2,1× sem causa" do
+        # Electrode-Hisui. Os estágios de verdade ocupam +0x19..+0x1F.
+        e(o + 0x18, 1, 20)
+        for k in range(1, 8):
             e(o + 0x18 + k, 1, 6)                  # estágios neutros = 6
         e(o + 0x20, 1, habilidade)
         e(o + 0x21, 1, tipos[0])

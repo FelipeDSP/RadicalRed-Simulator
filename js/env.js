@@ -98,6 +98,11 @@ class Ambiente {
        * `pinca: false` desligam, e é o que o equiv.test usa. */
       sturdy: true,
       pinca: true,
+      /* Máscara do Ogerpon (x1,2 e Ivy Cudgel pelo tipo da forma) e Punk Rock
+       * (x1,3 em som). Medidos na ROM pelo rom/comparar-build.py. A Erika abre
+       * com o Ogerpon e tem Toxtricity. `mascara: false` / `punkRock: false`. */
+      mascara: true,
+      punkRock: true,
       /* "continua" (padrão) ou "degraus" (a versão por faixas) */
       recompensa: "continua" }, cfg);
     this._megas = mapearMegas(core);
@@ -147,6 +152,8 @@ class Ambiente {
     if (this.cfg.sharpness !== false) correcoes.sharpness(this.B);
     if (this.cfg.sturdy !== false) correcoes.sturdy(this.B);
     if (this.cfg.pinca !== false) correcoes.pinca(this.B);
+    if (this.cfg.mascara !== false) correcoes.mascaraOgerpon(this.B);
+    if (this.cfg.punkRock !== false) correcoes.punkRock(this.B);
     if (this.cfg.terreno) terreno.instalar(this.B);
     this.meu = this.cfg.cfgTime.map((c) => new Mon(this.B.C, c));
     this.ia = this._timeChefe();

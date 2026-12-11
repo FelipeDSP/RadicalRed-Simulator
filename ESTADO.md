@@ -64,6 +64,45 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
+### 11/12: por que o dono não reproduz o replay no jogo — e o que isso achou
+
+O treino da Erika passou a noite e chegou a **92% de avaliação limpa** (dif 1,
+60 batalhas, rede idx 4, 287M passos). O dono assistiu às vitórias, tentou
+repetir as jogadas no mGBA e **não bateu**. A investigação achou três coisas, em
+ordem de peso:
+
+**1. Todas as 12 redes usam golpe PROIBIDO no Hardcore.** Substitute em 12 de
+12 (Greninja), e ainda Bulk Up, Swords Dance, Agility. O pool nunca consultava
+`hardcore.js` (a planilha oficial: os 39 golpes de setup, Toxic, Taunt...). A
+rede ganhava com um plano que o dono **não pode executar**. Corrigido em
+`js/pool.js` (`golpeLegal` + `habEfetiva`); o pool da Erika caiu para 216 golpes
+legais, 0 banidos. **A corrida atual continua ilegal** — precisa reiniciar para
+valer.
+
+**2. O dano do motor contra a ROM, para o build campeão: 6 desacordos de
+nocaute em 240 pares (2,5%).** Medido por `rom/comparar-build.py`, nos DOIS
+sentidos, com item e habilidade. Antes de duas correções de FERRAMENTA (não do
+motor) o número era 30/240 e parecia que o motor dobrava Grass/Fighting/Ground —
+ver armadilhas 15 e 16. O que sobrou e virou correção no motor (medido, com
+teste): máscara do Ogerpon ×1,2 e Ivy Cudgel do tipo da forma (Rock no
+Cornerstone), Punk Rock ×1,3 em 18 golpes de som (lista perguntada à ROM). O que
+sobrou e NÃO entrou: multi-hit (a ROM conta 2 golpes no cálculo da IA; o
+`danoMedio` é por golpe — afeta a nota da IA, não o dano real), Hidden Power
+(tipo pelos IVs), Draco Barrage 0,72× (golpe custom do RR, causa aberta).
+
+**3. A linha da rede contra a Kartana é legítima:** Mantine segura; a Kartana
+prefere Swords Dance a um Grassy Glide que não mata (105 vs 102 — regra medida);
+Air Slash tira 86% dela (SpD base 31); ela mata o Mantine e cai a ~15% pelo Life
+Orb; Greninja (138 de velocidade, Water Shuriken com prioridade) termina. Em 193
+mortes da Kartana com a rede campeã, 161 foram sem ela agir — porque já estava a
+15% e o Greninja é mais rápido. Nenhum bug aí.
+
+Para reproduzir no jogo o dono precisa do MESMO build: Mantyke→Mantine (Remoraid
+no time), Staryu→Starmie (Water Stone), Frogadier→Greninja, Arrokuda→Barraskewda,
+todos a 44, com os golpes do build — e a rede nova, legal, vai dar outro build.
+
+---
+
 ### Rodando agora: treino contra a ERIKA (o próximo chefe do dono)
 
 ```
@@ -230,6 +269,11 @@ dano), `LOTE=estado0`, `LOTE=todos`.
 
 ## Próximo passo
 
+**0. Reiniciar a Erika com o pool legal** (`py/populacao.py --chefe Erika
+--nivel 44 ...`, mesma linha). A corrida `pop-erika-1796938918` tem 92% com
+Substitute em todos os builds — o número não vale para o jogo. Decisão do dono;
+está avisado. Depois, repetir `rom/comparar-build.py` no build campeão novo.
+
 **1. Acompanhar a Erika.** O treino está em `corridas/pop-erika-1796938855`. O
 que olhar: se alguma rede passa de 0% na **avaliação limpa** (dificuldade cheia),
 e **qual build** ela achou. A aposta é que a seleção troque os que tomam 4×
@@ -374,7 +418,7 @@ Descoberto comparando dois saves antes e depois do item do jogo.
 Ambiguidade conhecida: espécie com ability2 **e** oculta não se distingue com um
 bit só. Quando aparecer uma, `js/diff-save.js` resolve.
 
-### Nove divergências propositais em relação ao `batalha.js`
+### Onze divergências propositais em relação ao `batalha.js`
 
 Cada uma é correção medida, ligada por padrão, desligável por flag. O
 `equiv.test.js` desliga todas e exige log idêntico.
@@ -390,6 +434,8 @@ Cada uma é correção medida, ligada por padrão, desligável por flag. O
 | `sharpness` | Sharpness dá **1,5×** em golpe de corte; o motor não tem a habilidade |
 | `sturdy` | Sturdy sobrevive com 1 HP de HP cheio; Mold Breaker ignora |
 | `pinca` | Overgrow/Blaze/Torrent/Swarm dão **1,5×** abaixo de 1/3 de HP |
+| `mascara` | máscara do Ogerpon ×1,2; Ivy Cudgel com o tipo da forma (Rock no Cornerstone) |
+| `punkRock` | Punk Rock ×1,3 em 18 golpes de som (lista da ROM, `rom/golpes-som.json`) |
 
 ---
 
@@ -409,6 +455,9 @@ Cada uma é correção medida, ligada por padrão, desligável por flag. O
 | golpes de corte (Sharpness) | **29**, todos em 1,5× | `sondar-habilidade.py` |
 | correções disparam só onde devem | **11/11** | `correcoes.test.js` |
 | Erika, dif. cheia, nível 44 | **0,0%** nas três linhas de base | `baseline.js` |
+| dano motor == ROM, build campeão vs Erika, 2 sentidos | **6/240** desacordos de nocaute | `comparar-build.py` |
+| golpes de som (Punk Rock) | **18**, todos em 1,3× | sonda sobre foto |
+| builds da pop. Erika com golpe banido | **12/12** | `hardcore.js` |
 | IA sem calibrar | 34,9% | idem |
 | editor de save | 28/28 checksums | `escrever-save.js` |
 
@@ -482,7 +531,25 @@ importa, e por isso o passo atual é executá-la da ROM.
     dano, o que se lê como "impossível" quando é só nível. O dono sobe ao cap
     antes de entrar. Use `--nivel <cap do chefe>` — e o banner sempre imprime o
     nível, porque nível implícito erra sem avisar.
-15. **A lista de golpes de corte não está nas flags do `gBattleMoves`.**
+15. **`gBattleMons+0x18` NÃO é estágio de HP: é o TERCEIRO TIPO (CFRU), e 20 =
+    em branco.** Escrever 6 ("estágio neutro") ali dá tipo Bug ao combatente:
+    resiste Grass/Fighting/Ground, toma 2× de Fire/Flying/Rock. Era a causa do
+    "desvio de 2,1× sem causa" do Electrode-Hisui, do lote `estado0` sair 2× fora
+    (lá o byte estava em 6 de verdade) e de 24 dos 30 desacordos do primeiro
+    `comparar-build`. Achado por bissecção campo a campo sobre a foto. Os
+    estágios reais ficam em +0x19..+0x1F. Corrigido no `Cenario` e no comparador.
+16. **A foto traz o clima da luta.** `gBattleWeather` é `0x02023F1C` (u16),
+    achado pelo rastro de leituras — valia 0x5 (chuva) na foto-007 e fazia Water
+    sair 0,67× e Fire 2×. Zerar antes de comparar. (`0x02023BCC` não é o clima.)
+17. **A ROM limita o dano ao HP do alvo antes de devolver.** Comparar dano cru do
+    motor com isso conta como erro todo excesso de um golpe que mata. Ou compara
+    `min(motor, hp)`, ou exclui os pares em que a ROM encostou no teto — e a
+    sonda de habilidade precisa de alvo com 9999 HP, senão o teto esconde golpe
+    (o Overdrive sumiu da lista do Punk Rock por isso).
+18. **O pool nunca consultou o Hardcore.** 12 de 12 builds da Erika com golpe
+    banido (Substitute em todos). Toda vez que entrar fonte nova de golpe ou
+    habilidade para o JOGADOR, passar por `golpeLegal`/`habEfetiva`.
+19. **A lista de golpes de corte não está nas flags do `gBattleMoves`.**
     X-Scissor e Waterfall têm flags idênticas (`0x0000A013`). Procurar bit ali é
     tempo perdido; o que funciona é `rom/sondar-habilidade.py`, que pergunta à
     ROM rodando o cálculo de dano com e sem a habilidade.
@@ -497,10 +564,8 @@ importa, e por isso o passo atual é executá-la da ROM.
 - **Crítico**: a tabela de gen 3 (`{16,8,4,3,2}`) tem **zero** ocorrências na
   ROM. 1/24 e ×1,5 seguem como suposição. `rom/registrar-dano.lua` +
   `js/conferir-dano-real.js` medem isso a partir de batalha real — falta coletar.
-- **Desvio de ~2,1×** motor-vs-ROM nos golpes Grass do Electrode-Hisui, sem
-  causa encontrada. Stats, habilidade e efetividade descartados. **Agora há
-  ferramenta:** `rom/sondar-habilidade.py` sobre uma foto com esse Pokémon diz,
-  pela própria ROM, se é a habilidade — foi assim que a Sharpness apareceu.
+- ~~Desvio de ~2,1× do Electrode-Hisui~~ — **resolvido**: era o terceiro tipo
+  (armadilha 15), não o motor.
 - **Hidden Power**: o motor usa o tipo guardado no golpe, a ROM calcula pelos
   IVs. Mede 0,24× contra Swampert. Falta achar onde a ROM guarda o tipo.
 - **Golpes do Pokémon na caixa**: os 6 bytes em `+38..+43` não decodificam.
@@ -521,7 +586,7 @@ js/escrever-save.js aplica no .sav o que o simulador escolheu
 js/diff-save.js     acha onde o jogo guarda algo, comparando dois saves
 js/quem-trabalha.js quanto cada Pokémon do build realmente faz
 js/quanto-importa.js quanto a vitória depende da IA estar certa
-js/correcoes.js     correções medidas sobre o motor (Sharpness, Sturdy, pinça)
+js/correcoes.js     correções medidas sobre o motor (Sharpness, Sturdy, pinça, máscara, Punk Rock)
 js/correcoes.test.js GUARDA das correções: cada uma nos dois lados
 js/gabarito-mon.js  monta um Mon do motor a partir do estado cru de uma foto
 js/calibrar-gabarito.js  nota a nota contra a ROM, erro agrupado por EFEITO
@@ -534,6 +599,7 @@ rom/ia_oraculo.py   valida contra as notas capturadas
 rom/ia_foto.py      roda a IA da ROM sobre uma foto da RAM
 rom/dano_foto.py    roda o CÁLCULO DE DANO da ROM sobre a foto
 rom/sondar-habilidade.py  pergunta à ROM o que uma habilidade faz  <- a ferramenta
+rom/comparar-build.py     dano motor×ROM de UM build contra UM chefe, 2 sentidos, com item/habilidade
 rom/extrair-flags.py      beco sem saída, guardado para não repetir
 rom/*.lua           scripts de mGBA (coletor e conselho)
 replay/painel.html  painel ao vivo

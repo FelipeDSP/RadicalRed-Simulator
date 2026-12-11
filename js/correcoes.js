@@ -95,12 +95,73 @@ function pinca(B) {
   return B;
 }
 
+/* Máscaras do Ogerpon: ×1,2 em todo golpe do Ogerpon que segura a sua máscara,
+ * e o Ivy Cudgel muda de TIPO conforme a forma.
+ *
+ * Medido na ROM sobre uma foto (rom/comparar-build.py e sondas): Knock Off,
+ * Power Whip, U-turn e Ivy Cudgel saem 1,17-1,21x com a Cornerstone Mask (1,2
+ * com arredondamento de inteiro). O Ivy Cudgel do Ogerpon-Cornerstone bate 2x
+ * em Fire/Flying e 0,5x em Fighting/Steel — é ROCK — e isso vale MESMO SEM a
+ * máscara: o tipo é da forma, não do item. O motor tinha Ivy Cudgel como Grass
+ * e sem o 1,2: contra o Urshifu (Fighting/Water) isso dava 3,3x a mais.
+ *
+ * Importa porque a Erika ABRE com esse Ogerpon.
+ */
+const MASCARAS = {
+  "Ogerpon-Cornerstone": { item: "Cornerstone Mask", tipo: 5 },   // Rock
+  "Ogerpon-Wellspring":  { item: "Wellspring Mask",  tipo: 11 },  // Water
+  "Ogerpon-Hearthflame": { item: "Hearthflame Mask", tipo: 10 },  // Fire
+  "Ogerpon":             { item: "Teal Mask",        tipo: 12 },  // Grass
+};
+
+function mascaraOgerpon(B) {
+  const orig = B._dano.bind(B);
+  B._dano = (a, g, d, roll, crit, espalhado) => {
+    const forma = a && MASCARAS[a.nome];
+    if (!forma || !g) return orig(a, g, d, roll, crit, espalhado);
+    /* o tipo do Ivy Cudgel segue a forma; o resto do golpe fica igual */
+    const golpe = g.n === "Ivy Cudgel" && g.t !== forma.tipo ? Object.assign({}, g, { t: forma.tipo }) : g;
+    const r = orig(a, golpe, d, roll, crit, espalhado);
+    if (r.dano > 0 && a.item === forma.item) {
+      return Object.assign({}, r, { dano: Math.floor(r.dano * 1.2) });
+    }
+    return r;
+  };
+  B._efMascara = true;
+  return B;
+}
+
+/* Punk Rock: ×1,3 em golpe de som.
+ *
+ * Lista PERGUNTADA à ROM (rom/golpes-som.json): 18 golpes, todos em 1,3x, com
+ * o alvo em 9999 HP para o teto de HP não esconder nenhum — a primeira sonda
+ * perdeu o Overdrive justamente por isso. A Toxtricity da Erika tem Punk Rock e
+ * Boomburst/Overdrive. (A metade do dano de som RECEBIDO não entra: não medida.)
+ */
+const SOM = require("../rom/golpes-som.json");
+
+function punkRock(B) {
+  const som = new Set(SOM.nomes);
+  const orig = B._dano.bind(B);
+  B._dano = (a, g, d, roll, crit, espalhado) => {
+    const r = orig(a, g, d, roll, crit, espalhado);
+    if (a && a.hab === "Punk Rock" && g && r.dano > 0 && som.has(g.n)) {
+      return Object.assign({}, r, { dano: Math.floor(r.dano * SOM.fator) });
+    }
+    return r;
+  };
+  B._efPunkRock = true;
+  return B;
+}
+
 /** todas as correções medidas, de uma vez */
 function instalar(B) {
   sharpness(B);
   sturdy(B);
   pinca(B);
+  mascaraOgerpon(B);
+  punkRock(B);
   return B;
 }
 
-module.exports = { sharpness, sturdy, pinca, instalar, CORTE, PINCA };
+module.exports = { sharpness, sturdy, pinca, mascaraOgerpon, punkRock, instalar, CORTE, PINCA, MASCARAS, SOM };

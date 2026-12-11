@@ -113,6 +113,40 @@ console.log("\nSharpness — já medida na ROM (29 golpes em 1,5x)");
   conferir("Stone Edge (não é de corte) passa igual",
     com.danoMedio(atkC, atkC.golpes[1], defC), sem.danoMedio(atkS, atkS.golpes[1], defS));
 }
+console.log("");
+console.log("Máscara do Ogerpon — medido na ROM: x1,2 e Ivy Cudgel é Rock no Cornerstone");
+{
+  const { sem, com } = par();
+  const mk = (B) => { const m = mon(B, "Ogerpon-Cornerstone", ["Ivy Cudgel", "Power Whip"], "Sturdy"); m.item = "Cornerstone Mask"; return m; };
+  const aS = mk(sem), aC = mk(com);
+  const dS = mon(sem, "Feraligatr", ["Waterfall"], "Torrent"), dC = mon(com, "Feraligatr", ["Waterfall"], "Torrent");
+  conferir("Power Whip com máscara sobe 1,2x",
+    com.danoMedio(aC, aC.golpes[1], dC), Math.floor(sem.danoMedio(aS, aS.golpes[1], dS) * 1.2));
+  /* Ivy Cudgel: Grass é 2x em Water; Rock é 1x. Com o tipo certo cai para a
+     metade do Grass, e depois x1,2 da máscara */
+  const grassComMasc = Math.floor(sem.danoMedio(aS, aS.golpes[0], dS) * 1.2);
+  const rock = com.danoMedio(aC, aC.golpes[0], dC);
+  conferir("Ivy Cudgel vs Water deixa de ser 2x (virou Rock)", rock < grassComMasc, true);
+  conferir("Ivy Cudgel vs Water ~ metade do que seria como Grass", Math.abs(rock - grassComMasc / 2) <= 2, true);
+  aC.item = null;
+  conferir("sem a máscara, sem o 1,2",
+    com.danoMedio(aC, aC.golpes[1], dC), sem.danoMedio(aS, aS.golpes[1], dS));
+  const uS = mon(sem, "Urshifu-Rapid-Strike", ["Aerial Ace"], "Unseen Fist"), uC = mon(com, "Urshifu-Rapid-Strike", ["Aerial Ace"], "Unseen Fist");
+  conferir("outro Pokémon não ganha nada", com.danoMedio(uC, uC.golpes[0], dC), sem.danoMedio(uS, uS.golpes[0], dS));
+}
+
+console.log("");
+console.log("Punk Rock — lista perguntada à ROM (18 golpes em 1,3x)");
+{
+  const { sem, com } = par();
+  const aS = mon(sem, "Toxtricity", ["Boomburst", "Volt Switch"], "Punk Rock"), aC = mon(com, "Toxtricity", ["Boomburst", "Volt Switch"], "Punk Rock");
+  const dS = mon(sem, "Feraligatr", ["Waterfall"], "Torrent"), dC = mon(com, "Feraligatr", ["Waterfall"], "Torrent");
+  conferir("Boomburst (som) sobe 1,3x",
+    com.danoMedio(aC, aC.golpes[0], dC), Math.floor(sem.danoMedio(aS, aS.golpes[0], dS) * 1.3));
+  conferir("Volt Switch (não é som) passa igual",
+    com.danoMedio(aC, aC.golpes[1], dC), sem.danoMedio(aS, aS.golpes[1], dS));
+}
+
 
 console.log(`\n${ok} ok · ${falhou} erro(s)`);
 if (falhou) { console.log("\nDIVERGÊNCIA — não usar."); process.exit(1); }
