@@ -147,6 +147,24 @@ console.log("Punk Rock — lista perguntada à ROM (18 golpes em 1,3x)");
     com.danoMedio(aC, aC.golpes[1], dC), sem.danoMedio(aS, aS.golpes[1], dS));
 }
 
+console.log("");
+console.log("Rindo Berry — metade de UM golpe de Grass super efetivo");
+{
+  const { sem, com } = par();
+  const aS = mon(sem, "Kartana", ["Leaf Blade", "Smart Strike"], "Beast Boost"), aC = mon(com, "Kartana", ["Leaf Blade", "Smart Strike"], "Beast Boost");
+  const dS = mon(sem, "Swampert", ["Surf"], "Torrent"), dC = mon(com, "Swampert", ["Surf"], "Torrent");
+  dS.item = "Rindo Berry"; dC.item = "Rindo Berry";
+  conferir("Leaf Blade (Grass, 4x no Swampert) cai pela metade",
+    com.danoMedio(aC, aC.golpes[0], dC), Math.floor(sem.danoMedio(aS, aS.golpes[0], dS) * 0.5));
+  conferir("a estimativa não consome a berry", dC.item, "Rindo Berry");
+  conferir("Smart Strike (Steel, não é Grass) passa igual",
+    com.danoMedio(aC, aC.golpes[1], dC), sem.danoMedio(aS, aS.golpes[1], dS));
+  const eS = mon(sem, "Tentacruel", ["Surf"], "Clear Body"), eC = mon(com, "Tentacruel", ["Surf"], "Clear Body");
+  eS.item = "Rindo Berry"; eC.item = "Rindo Berry";
+  conferir("Grass neutro no Tentacruel (Water/Poison): berry não age",
+    com.danoMedio(aC, aC.golpes[0], eC), sem.danoMedio(aS, aS.golpes[0], eS));
+}
+
 
 console.log(`\n${ok} ok · ${falhou} erro(s)`);
 if (falhou) { console.log("\nDIVERGÊNCIA — não usar."); process.exit(1); }

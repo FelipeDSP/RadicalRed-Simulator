@@ -81,7 +81,19 @@ function montarPool(save, dados, chefe, B, opts = {}) {
       .map(([mv]) => mv))];
     let golpes = porNivel;
     if (opts.comTMs) {
-      const extra = otim.poolGolpes(v.sp, nivel, estagio, false) || [];
+      /* TMs que ele TEM, lidos da mochila do save (save.mochila.tms), e não os
+       * "obtíveis até o estágio": a primeira versão usava o estágio e teria
+       * oferecido TMs que não estão na bolsa. A tabela otim.I.tms dá, por
+       * número de TM, [estágio, golpe]; `s.tm` é o bitset do que a espécie
+       * aprende por TM. */
+      const temTM = (save.mochila && save.mochila.tms) || new Set();
+      const aprende = new Set(s.tm || []);
+      const extra = [];
+      for (const num of temTM) {
+        const info = otim.I && otim.I.tms && otim.I.tms[String(num)];
+        if (!info || !aprende.has(num - 1)) continue;
+        extra.push(info[1]);
+      }
       golpes = [...new Set([...porNivel, ...extra])];
     }
     /* o motor remove do pool do time o que não sabe executar; manter um golpe
@@ -99,7 +111,14 @@ function montarPool(save, dados, chefe, B, opts = {}) {
       return G.suportado({ ...m, pp: m.pp, id: mv });
     });
     if (!golpes.length) continue;
+    /* ITENS DE SEGURAR que ele tem (mochila + PC do save) e que o MOTOR modela.
+     * Item que o motor não conhece vira no-op e só gastaria o gene. A lista do
+     * motor: boosters de tipo (ITEM_TIPO), Sitrus/Lum/Oran, Leftovers, Life Orb,
+     * Focus Sash, Black Sludge, Eviolite, e as berries de resistência que
+     * existem (Wacan no motor; Rindo em js/correcoes.js). */
+    const itens = itensDoPool(save, core, s);
     mons.push({
+      itens,
       sp: v.sp, nome: nome(v.sp), origem: v.origem,
       bst: s.s.reduce((a, b) => a + b, 0), tipos: s.t,
       golpes,
@@ -117,6 +136,37 @@ function montarPool(save, dados, chefe, B, opts = {}) {
   return { mons, nivel, estagio };
 }
 
+const { ITEM_TIPO } = require(path.join(MOTOR, "calc.js"));
+const ITENS_MODELADOS = new Set([
+  ...Object.keys(ITEM_TIPO),
+  "Sitrus Berry", "Lum Berry", "Oran Berry", "Leftovers", "Life Orb", "Focus Sash",
+  "Black Sludge", "Eviolite", "Wacan Berry", "Rindo Berry",
+]);
+/* Por ESPÉCIE, porque item errado não é neutro: um booster de tipo só vale para
+ * golpe daquele tipo (e o gene de golpe muda à parte, então o critério é o
+ * tipo do Pokémon — STAB), e Black Sludge CURA Poison mas FERE qualquer outro.
+ * Oferecer Magnet a um Mantine só daria à seleção mais lixo para descartar. */
+function itensDoPool(save, core, especie) {
+  const out = [];
+  const tem = (save.mochila && save.mochila.itens) || new Map();
+  const tipos = new Set((especie.t || []).map((t) => core.types[t] && core.types[t].n));
+  for (const [id] of tem) {
+    const n = core.items[id];
+    if (!n || !ITENS_MODELADOS.has(n)) continue;
+    if (ITEM_TIPO[n] && !tipos.has(ITEM_TIPO[n])) continue;
+    if (n === "Black Sludge" && !tipos.has("Poison")) continue;
+    out.push(n);
+  }
+  return out;
+}
+
+/* item do gene: metade das vezes nenhum — segurar nada também é escolha, e um
+   pool onde todo slot nasce com item esconde o custo de ocupar a mão */
+function sortearItem(mon, rnd) {
+  if (!mon.itens || !mon.itens.length || rnd() < 0.5) return null;
+  return mon.itens[Math.floor(rnd() * mon.itens.length)];
+}
+
 /** sorteia um build completo: 6 Pokémon do pool, 4 golpes cada */
 function buildAleatorio(pool, rnd) {
   const idx = pool.mons.map((_, i) => i);
@@ -125,7 +175,7 @@ function buildAleatorio(pool, rnd) {
     [idx[i], idx[j]] = [idx[j], idx[i]];
   }
   const escolhidos = idx.slice(0, Math.min(6, idx.length));
-  return escolhidos.map((i) => ({ mon: i, golpes: sortearGolpes(pool.mons[i], rnd) }));
+  return escolhidos.map((i) => ({ mon: i, golpes: sortearGolpes(pool.mons[i], rnd), item: sortearItem(pool.mons[i], rnd) }));
 }
 
 function sortearGolpes(mon, rnd) {
@@ -168,19 +218,25 @@ function escolherSlot(n, rnd, contrib) {
 }
 
 function mutar(build, pool, rnd, forca = 1, contrib = null) {
-  const novo = build.map((b) => ({ mon: b.mon, golpes: [...b.golpes] }));
+  const novo = build.map((b) => ({ mon: b.mon, golpes: [...b.golpes], item: b.item || null }));
   for (let k = 0; k < forca; k++) {
     const tipo = rnd();
-    if (tipo < 0.4) {
+    if (tipo < 0.12) {
+      /* troca o ITEM de um slot (ou tira). Fatia pequena de propósito: item
+         importa menos que Pokémon e golpe, e a mutação de item não pode roubar
+         o espaço das outras duas. */
+      const pos = escolherSlot(novo.length, rnd, contrib);
+      novo[pos].item = sortearItem(pool.mons[novo[pos].mon], rnd);
+    } else if (tipo < 0.45) {
       /* troca um Pokémon por outro que ainda não está no time */
       const usados = new Set(novo.map((b) => b.mon));
       const livres = pool.mons.map((_, i) => i).filter((i) => !usados.has(i));
       if (livres.length) {
         const pos = escolherSlot(novo.length, rnd, contrib);
         const novoMon = livres[Math.floor(rnd() * livres.length)];
-        novo[pos] = { mon: novoMon, golpes: sortearGolpes(pool.mons[novoMon], rnd) };
+        novo[pos] = { mon: novoMon, golpes: sortearGolpes(pool.mons[novoMon], rnd), item: sortearItem(pool.mons[novoMon], rnd) };
       }
-    } else if (tipo < 0.85) {
+    } else if (tipo < 0.87) {
       /* troca UM golpe de um Pokémon — também enviesado: quem não machuca é
          quem mais precisa de golpe novo */
       const pos = escolherSlot(novo.length, rnd, contrib);
@@ -238,7 +294,7 @@ function buildGuloso(pool, dados, chefe, B, rnd, ruido = 0) {
       for (const c of timeChefe) soma += B.danoEsperado({ ...base, golpes: [g] }, g, c) / c.maxhp;
       return { mv, nota: soma };
     }).sort((a, b) => b.nota - a.nota);
-    return { mon: i, golpes: notas.slice(0, 4).map((x) => x.mv) };
+    return { mon: i, golpes: notas.slice(0, 4).map((x) => x.mv), item: null };
   });
 }
 
@@ -249,7 +305,7 @@ function paraCfg(build, pool, dados) {
     const m = pool.mons[b.mon];
     return {
       sp: m.sp, lv: pool.nivel, nat: m.nat, iv: m.iv, ev: [0, 0, 0, 0, 0, 0],
-      mv: b.golpes, item: null, hab: m.hab || otim.habPadrao(m.sp),
+      mv: b.golpes, item: b.item || null, hab: m.hab || otim.habPadrao(m.sp),
       _nome: m.nome, _origem: m.origem,
     };
   });
@@ -260,7 +316,7 @@ function descrever(build, pool, core) {
   return build.map((b) => {
     const m = pool.mons[b.mon];
     const gs = b.golpes.map((g) => (core.moves[g] || {}).n || `?${g}`);
-    return `${m.nome} [${gs.join("/")}]`;
+    return `${m.nome}${b.item ? " @" + b.item : ""} [${gs.join("/")}]`;
   });
 }
 

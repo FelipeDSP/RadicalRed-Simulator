@@ -154,6 +154,32 @@ function punkRock(B) {
   return B;
 }
 
+/* Rindo Berry: corta pela metade UM golpe de Grass super efetivo, e some.
+ *
+ * O motor só modela a Wacan (Electric). O dono tem dez Rindo no PC e o próximo
+ * chefe é a Erika, onde cada Pokémon dele toma 2× ou 4× de Grass — é o item
+ * mais relevante que ele possui para essa luta e não existia no simulador.
+ * Mesma regra da Wacan em batalha.js: só com efetividade > 1, consumida só em
+ * execução real (`crit` verdadeiro), nunca na estimativa da IA.
+ */
+const BERRIES_TIPO = { "Rindo Berry": 12 };   // 12 = Grass (conferido em core.types)
+
+function berriesResistencia(B) {
+  const orig = B._dano.bind(B);
+  B._dano = (a, g, d, roll, crit, espalhado) => {
+    const r = orig(a, g, d, roll, crit, espalhado);
+    const t = d && d.item && BERRIES_TIPO[d.item];
+    if (t != null && g && g.t === t && r.dano > 0 && r.ef > 1 && !d.berryUsada) {
+      const out = Object.assign({}, r, { dano: Math.floor(r.dano * 0.5) });
+      if (crit) { d.berryUsada = true; d.item = null; }
+      return out;
+    }
+    return r;
+  };
+  B._efBerries = true;
+  return B;
+}
+
 /** todas as correções medidas, de uma vez */
 function instalar(B) {
   sharpness(B);
@@ -161,7 +187,8 @@ function instalar(B) {
   pinca(B);
   mascaraOgerpon(B);
   punkRock(B);
+  berriesResistencia(B);
   return B;
 }
 
-module.exports = { sharpness, sturdy, pinca, mascaraOgerpon, punkRock, instalar, CORTE, PINCA, MASCARAS, SOM };
+module.exports = { sharpness, sturdy, pinca, mascaraOgerpon, punkRock, berriesResistencia, instalar, CORTE, PINCA, MASCARAS, SOM, BERRIES_TIPO };

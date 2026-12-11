@@ -64,6 +64,43 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
+### 11/12, fim de tarde: o pool passa a usar a MOCHILA do save (TMs e itens)
+
+A corrida legal da Erika ficou 23M de passos em 0,85 com as 12 redes em 0% —
+o muro dos itens. O dono pediu para tentar com **o que ele tem**: TMs e itens
+de segurar de verdade, não "o que é obtível no estágio".
+
+**Onde a mochila mora (CFRU):** fora dos dois slots normais, no **setor 30**
+do arquivo (`0x1E000`), pockets de pares `u16 item, u16 quantidade` SEM a
+cifra do FireRed (a chave em SaveBlock2+0xF20 vale 0): itens-chave `+0x1F0`,
+bolas `+0x324`, **TMs `+0x3E4`**, berries `+0x5E8`. A pocket de itens comuns
+estava vazia; os itens de segurar estão no **PC de itens**, dentro do slot
+ativo, achado por corrida de ≥ 6 pares válidos (a posição depende da rotação
+dos setores). `save.js: lerMochila`, e `lerSave(...).mochila = {tms, itens}`.
+
+**O que ele tem:** 23 TMs (Flip Turn, Psychic, Iron Head, Ice Punch, Play
+Rough, Thunder Punch, Temper Flare, Dig, Bulldoze, Facade, Roost…) e, de item
+de segurar que o motor modela: Mystic Water ×10, Black Belt, Twisted Spoon,
+Sharp Beak, Metal Coat, Poison Barb, Black Sludge, Sitrus ×10, **Rindo Berry
+×10**. Sem Life Orb, Choice, Leftovers, Focus Sash.
+
+**O pool (`--com-tms`):** golpes de TM só dos TMs na mochila e só se a espécie
+aprende (`s.tm`): 225 → 333 golpes. Gene novo de **item** por slot: sorteado
+em metade dos slots (segurar nada é escolha), mutação própria com 12% das
+mutações, e por espécie: booster de tipo só com STAB, Black Sludge só em
+Poison. O build atravessa o Python opaco, então checkpoints antigos (sem
+`item`) seguem válidos (`item: null`).
+
+**Rindo Berry** entrou no motor por `js/correcoes.js` (molde da Wacan: metade
+de um golpe de Grass super efetivo, consumida só em execução real), flag
+`berries`, 4 testes. É o item mais relevante que ele possui para a Erika.
+
+Corrida nova: `corridas/pop-erika-1797001858` — `py/populacao.py --chefe Erika
+--nivel 44 --com-tms --redes 12 ...`. O que olhar: se algum build passa do
+0,85, e se a seleção pega Rindo/Mystic Water e os golpes de TM.
+
+---
+
 ### 11/12, tarde: o mGBA MAPEADO — o script passa a ter olhos
 
 A automação de botões falhou duas vezes porque navegava às cegas. Agora os
@@ -490,7 +527,7 @@ Descoberto comparando dois saves antes e depois do item do jogo.
 Ambiguidade conhecida: espécie com ability2 **e** oculta não se distingue com um
 bit só. Quando aparecer uma, `js/diff-save.js` resolve.
 
-### Onze divergências propositais em relação ao `batalha.js`
+### Doze divergências propositais em relação ao `batalha.js`
 
 Cada uma é correção medida, ligada por padrão, desligável por flag. O
 `equiv.test.js` desliga todas e exige log idêntico.
@@ -508,6 +545,7 @@ Cada uma é correção medida, ligada por padrão, desligável por flag. O
 | `pinca` | Overgrow/Blaze/Torrent/Swarm dão **1,5×** abaixo de 1/3 de HP |
 | `mascara` | máscara do Ogerpon ×1,2; Ivy Cudgel com o tipo da forma (Rock no Cornerstone) |
 | `punkRock` | Punk Rock ×1,3 em 18 golpes de som (lista da ROM, `rom/golpes-som.json`) |
+| `berries` | Rindo Berry: metade de um golpe de Grass super efetivo, uma vez |
 
 ---
 

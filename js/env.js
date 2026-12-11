@@ -103,6 +103,9 @@ class Ambiente {
        * com o Ogerpon e tem Toxtricity. `mascara: false` / `punkRock: false`. */
       mascara: true,
       punkRock: true,
+      /* Berries de resistência que o motor não tem (Rindo). O dono tem dez e a
+       * Erika é Grass. `berries: false` desliga. */
+      berries: true,
       /* "continua" (padrão) ou "degraus" (a versão por faixas) */
       recompensa: "continua" }, cfg);
     this._megas = mapearMegas(core);
@@ -154,6 +157,7 @@ class Ambiente {
     if (this.cfg.pinca !== false) correcoes.pinca(this.B);
     if (this.cfg.mascara !== false) correcoes.mascaraOgerpon(this.B);
     if (this.cfg.punkRock !== false) correcoes.punkRock(this.B);
+    if (this.cfg.berries !== false) correcoes.berriesResistencia(this.B);
     if (this.cfg.terreno) terreno.instalar(this.B);
     this.meu = this.cfg.cfgTime.map((c) => new Mon(this.B.C, c));
     this.ia = this._timeChefe();

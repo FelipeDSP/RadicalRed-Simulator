@@ -263,7 +263,53 @@ function lerSave(caminho, core) {
     });
   }
 
-  return { nome, tid, modos, party, caixas, todos: [...party, ...caixas] };
+  return { nome, tid, modos, party, caixas, todos: [...party, ...caixas],
+           mochila: lerMochila(u8, dv, slot, core) };
 }
 
-module.exports = { lerSave, habReal, nivelDeExp, expDeNivel, PASSO_BOX, PASSO_PARTY, SLOTS_PC };
+
+/* ---------------- mochila ----------------
+ * O CFRU guarda a BOLSA EXPANDIDA fora dos dois slots normais: no setor 30 do
+ * arquivo (0x1E000), em pockets de pares (u16 item, u16 quantidade), SEM a
+ * cifra do FireRed (a chave em SaveBlock2+0xF20 vale 0 neste save). Achado
+ * varrendo o arquivo atrás de corridas de ids de TM (289..445):
+ *   +0x1E1F0 itens-chave · +0x1E324 bolas · +0x1E3E4 TMs/HMs · +0x1E5E8 berries
+ * A pocket de ITENS comuns (0x1E000) estava vazia neste save; o que ele tem de
+ * item de segurar está no PC DE ITENS, dentro do slot ativo. Como a posição do
+ * PC depende da rotação dos setores, ele é achado por varredura (corrida de
+ * >= 6 pares válidos), não por deslocamento fixo. */
+const BOLSA = 0x1E000;
+function lerPocket(dv, ini, fim, core) {
+  const out = [];
+  for (let o = ini; o + 3 < fim; o += 4) {
+    const id = dv.getUint16(o, true), q = dv.getUint16(o + 2, true);
+    if (id === 0) continue;
+    if (!core.items[id] || q < 1 || q > 999) break;
+    out.push([id, q]);
+  }
+  return out;
+}
+function lerMochila(u8, dv, slot, core) {
+  const tms = new Set(), itens = new Map();
+  const soma = (lista) => { for (const [id, q] of lista) itens.set(id, (itens.get(id) || 0) + q); };
+  if (u8.length >= BOLSA + 0x800) {
+    soma(lerPocket(dv, BOLSA, BOLSA + 0x1F0, core));
+    soma(lerPocket(dv, BOLSA + 0x5E8, BOLSA + 0x800, core));        // berries
+    for (const [id] of lerPocket(dv, BOLSA + 0x3E4, BOLSA + 0x5E8, core)) {
+      const m = /^TM(\d+)$/.exec(core.items[id] || "");
+      if (m) tms.add(+m[1]);
+    }
+  }
+  const offs = Object.values(slot);
+  const inicio = Math.min(...offs), fim = Math.max(...offs) + SETOR;
+  let ini = null, n = 0;
+  for (let o = inicio; o + 3 < fim; o += 4) {
+    const id = dv.getUint16(o, true), q = dv.getUint16(o + 2, true);
+    const ok = id > 0 && !!core.items[id] && q >= 1 && q <= 999;
+    if (ok) { if (ini === null) ini = o; n++; }
+    else { if (n >= 6) soma(lerPocket(dv, ini, o, core)); ini = null; n = 0; }
+  }
+  return { tms, itens };
+}
+
+module.exports = { lerSave, lerMochila, habReal, nivelDeExp, expDeNivel, PASSO_BOX, PASSO_PARTY, SLOTS_PC };
