@@ -33,6 +33,8 @@ objetivo prático é: dado um chefe, descobrir qual time e quais golpes passam.
 
 ## Rodar
 
+(Noutra máquina: `INSTALAR.md`.)
+
 ```bash
 # dependências externas (não sobem no repo)
 RR_MOTOR=/caminho/monotype-app/motor
@@ -65,6 +67,11 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 ## Passo atual
 
 ### 11/12, 17h50 — ONDE PARAMOS (leia isto primeiro)
+
+**Em outra máquina:** `INSTALAR.md` tem o layout de pastas e os passos (ROM, saves,
+`monotype-app`, venv, mGBA, testes, retomar treino, teste real). ROM, saves,
+`monotype-app`, checkpoint, fotos e diário viajam fora do git, na pasta
+`levar-para-casa/` (181 MB) que esta sessão montou ao lado do repositório.
 
 **Objetivo do projeto, nas palavras do dono:** uma rede que passe da Erika **no
 jogo real** (Radical Red Hardcore, monotype Water, cap 44). Taxa do simulador
