@@ -57,7 +57,15 @@ const EQUIPE = (DIRETO && process.argv[4]) || process.env.RR_EQUIPE || null;
 const meuTime = EQUIPE
   ? JSON.parse(fs.readFileSync(path.resolve(EQUIPE), "utf-8"))
   : comoEsta(lerSave(SAVE_PADRAO, core), dados);
-const conselheiro = new Conselheiro(dados, CHEFE, rede, { cfgTime: meuTime });
+/* RR_PLANEJAR=K: cada decisão sai de K continuações Monte Carlo por ação a partir
+   do estado lido da RAM (js/planejar.js); a rede vira a política de continuação. */
+let planejador = null;
+if (process.env.RR_PLANEJAR) {
+  const { Planejador } = require("./planejar.js");
+  planejador = new Planejador(dados, acharChefe(dados.chefes, CHEFE), meuTime, rede, +process.env.RR_PLANEJAR || 24);
+  console.log(`planejador ligado: ${planejador.k} amostras por ação`);
+}
+const conselheiro = new Conselheiro(dados, CHEFE, rede, { cfgTime: meuTime, planejador });
 
 /* RETRATO INTOCADO dos dois times, tirado antes de qualquer sincronização.
  *

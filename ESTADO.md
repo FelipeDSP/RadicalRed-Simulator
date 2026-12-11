@@ -161,6 +161,18 @@ jogo o Slowbro nunca o usou em 17 lutas. Também: `calibrar-gabarito.js` agora
 mede `B.ia` com as correções instaladas (antes media uma IA avulsa, sem o pivô
 e o Knock Off). Grassy Terrain conferido na ROM: 1,3× nas duas bases de foto.
 
+**PLANEJADOR (`js/planejar.js`)** — a jogada por busca, não por rede. `env.retomar(estado,
+semente)` abre a luta no meio a partir do estado cru (o mesmo formato da ponte;
+`env.estadoCru()` o produz; 112/112 observações idênticas ao original) e
+`Planejador.decidir(estado, mask)` avalia cada ação legal com K continuações
+(sementes diferentes = rolagens, críticos e empates da IA), seguidas pela rede
+como política de continuação; vence a de maior taxa. `RR_PLANEJAR=K` liga no
+`servidor-mgba.js` — no jogo real a decisão sai do planejador, com a rede só nos
+rollouts. `py/exportar-individuo.py <corrida> melhor rede.json time.json` tira o
+indivíduo ATUAL da população com o SEU time (o `melhor-rede.pt` é o melhor
+histórico, de antes da correção). Custo: 6–20 s por luta no simulador com K=24.
+Números: em medição (`scratchpad/plano-*.txt`).
+
 **Em curso:** a população da Erika foi reiniciada do checkpoint
 `corridas/pop-erika-1797013002` (72,5M passos) com o simulador corrigido — a
 rede anterior (75% no sim) foi treinada contra uma Erika que não troca e um Ice

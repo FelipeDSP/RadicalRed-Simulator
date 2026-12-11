@@ -197,6 +197,67 @@ class Ambiente {
   }
 
   /**
+   * O estado visível desta luta, no formato da ponte (`conselho.js`). É o que o
+   * planejador guarda para abrir ramificações a partir de qualquer turno.
+   */
+  estadoCru() {
+    const cru = (m) => !m ? null : ({
+      sp: m.sp, lv: m.nivel,
+      st: { atk: m.st.atk, def: m.st.def, spe: m.st.spe, spa: m.st.spa, spd: m.st.spd },
+      mv: m.golpes.filter(Boolean).map((g) => g.id), pp: m.golpes.filter(Boolean).map((g) => g.pp),
+      hab: m.hab, item: m.item, tipos: m.tipos.slice(), hp: m.hp, maxhp: m.maxhp, status: m.status,
+      stages: { atk: m.estagios.atk, def: m.estagios.def, spa: m.estagios.spa, spd: m.estagios.spd, spe: m.estagios.spe },
+      substituto: m.substituto, semente: m.semente, protegido: m.protegido, carregando: m.carregando,
+      cooldownTroca: m.cooldownTroca, itemConsumido: !!m.itemConsumido,
+      sonoTurnos: m.sonoTurnos, toxN: m.toxN, berryUsada: m.berryUsada, magnetRise: m.magnetRise,
+    });
+    const p = this.pendente;
+    return {
+      meu: this.meu.map(cru), ia: this.ia.map(cru),
+      ativoMeu: this.meu.indexOf(this.aEu), ativoIa: this.ia.indexOf(this.aIa),
+      turno: this.turnoAtual, pocoes: this.B.pocao ? this.B.pocao.n : 0,
+      entrada: !!(p && p.tipo === "entrada"),
+    };
+  }
+
+  /**
+   * Começa uma luta NO MEIO: reconstrói os dois times a partir de um estado cru
+   * (do `estadoCru()` ou da ponte com o mGBA) e segue dali com a semente dada.
+   * Mesma semente e mesmas ações ⇒ mesma continuação. É a peça que o planejador
+   * usa para perguntar "e se eu fizer X agora?" muitas vezes.
+   */
+  retomar(estado, semente = 0) {
+    const { aplicarEm } = require("./conselho.js");
+    this.reset(semente);                      // Batalha, campo e times novos, com a semente
+    const sinc = (alvo, lista) => {
+      for (let i = 0; i < lista.length; i++) {
+        const c = lista[i];
+        if (!c) { alvo[i] = null; continue; }
+        if (!alvo[i] || alvo[i].sp !== c.sp) {
+          alvo[i] = new Mon(this.B.C, { sp: c.sp, lv: c.lv, mv: c.mv || [], hab: c.hab || null, item: c.item || null });
+        }
+        aplicarEm(alvo[i], c, this.D);
+        alvo[i].sonoTurnos = c.sonoTurnos || 0; alvo[i].toxN = c.toxN || 0;
+        alvo[i].berryUsada = !!c.berryUsada; alvo[i].magnetRise = !!c.magnetRise;
+        alvo[i].entrou = true;
+      }
+      alvo.length = lista.length;
+    };
+    sinc(this.meu, estado.meu); sinc(this.ia, estado.ia);
+    if (this.B.pocao) this.B.pocao.n = estado.pocoes != null ? estado.pocoes : this.B.pocao.n;
+    const aEu = this.meu[estado.ativoMeu] || this.meu.find((m) => m && m.vivo());
+    const aIa = this.ia[estado.ativoIa] || this.ia.find((m) => m && m.vivo());
+    this.turnoAtual = estado.turno || 1;
+    this.fim = false; this.resultado = null;
+    this.gen = this._laco(this.meu, this.ia, this.flagsIA, this.cfg.maxT,
+      { aEu, aIa, turno: estado.turno || 1, entrada: !!estado.entrada });
+    const p = this.gen.next();
+    this.pendente = p.done ? null : p.value;
+    if (p.done) { this.fim = true; this.resultado = p.value; }
+    return this.observar();
+  }
+
+  /**
    * Aplica uma ação e avança até o próximo ponto de decisão.
    * @param {number|object} acao índice 0..10, ou uma ação crua {tipo,...}
    *        (o caminho cru existe só para o teste de equivalência)
@@ -320,7 +381,7 @@ class Ambiente {
 
   /* ---------------- o laço, espelhando Batalha.rodar ---------------- */
 
-  *_laco(eu, ia, flagsIA, maxT) {
+  *_laco(eu, ia, flagsIA, maxT, inicio = null) {
     const B = this.B;
     for (const m of eu) m._lado = "eu";
     for (const m of ia) m._lado = "ia";
@@ -333,12 +394,29 @@ class Ambiente {
       const entrar = B.entrarEmCampo.bind(B);
       B.entrarEmCampo = (m) => { entrar(m); if (m && m._lado === "ia") m.magnetRise = true; };
     }
-    B.aplicarPreStatus(ia);
-
     let aEu = eu[0], aIa = ia[0];
-    B.entrarEmCampo(aEu); B.entrarEmCampo(aIa);
+    let turnoIni = 1;
+    if (inicio) {
+      /* RETOMADA no meio da luta (planejador / ponte): os Mon ja carregam o
+         estado real — nao se aplica pre-status nem hazards de entrada. Se o meu
+         ativo esta caido, a primeira decisao e "quem entra". */
+      aEu = inicio.aEu; aIa = inicio.aIa; turnoIni = Math.max(1, inicio.turno || 1);
+      for (const m of [...eu, ...ia]) if (m) m.entrou = true;
+      this.aEu = aEu; this.aIa = aIa; this.turnoAtual = turnoIni;
+      if (inicio.entrada || !aEu.vivo()) {
+        const vivos = eu.filter((m) => m.vivo());
+        if (!vivos.length) return { res: "derrota", turno: turnoIni, log: B.log };
+        this.aIa = aIa; this.ctx = B._ctx(); this.vivos = vivos;
+        const esc = yield { tipo: "entrada", vivos, aIa, ctx: this.ctx, turno: turnoIni };
+        aEu = B.trocarPor(esc && esc.alvo ? esc.alvo : vivos[0]);
+        turnoIni++;
+      }
+    } else {
+      B.aplicarPreStatus(ia);
+      B.entrarEmCampo(aEu); B.entrarEmCampo(aIa);
+    }
 
-    for (let turno = 1; turno <= maxT; turno++) {
+    for (let turno = turnoIni; turno <= maxT; turno++) {
       this.turnoAtual = turno;
       const ctx = B._ctx();
       /* a correção de troca (ShouldPivot dentro do Positives) precisa saber a

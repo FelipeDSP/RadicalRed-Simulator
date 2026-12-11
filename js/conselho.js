@@ -96,6 +96,7 @@ class Conselheiro {
       pocoes: opts.pocoes != null ? opts.pocoes : 10,
     }, opts.cfgAmbiente || {}));
     this.env.reset(1);
+    this.planejador = opts.planejador || null;
   }
 
   /**
@@ -149,7 +150,12 @@ class Conselheiro {
        dono notou), e a taxa medida fica sendo a de UMA linha, não a da política.
        Sorteando, cada luta explora o que a rede de fato faria. */
     let acao = this.rede.melhorAcao(obs, mask);
-    if (process.env.RR_AMOSTRAR) {
+    /* planejador (busca Monte Carlo sobre o simulador) no lugar da rede: a rede
+       vira só a política de continuação dos rollouts. É o caminho para o jogo
+       real quando a rede sozinha não passa. */
+    let plano = null;
+    if (this.planejador) { plano = this.planejador.decidir(estado, mask); acao = plano.acao; }
+    else if (process.env.RR_AMOSTRAR) {
       let r = Math.random(), soma = 0;
       for (let i = 0; i < p.length; i++) { if (!mask[i]) continue; soma += p[i]; if (r <= soma) { acao = i; break; } }
     }
@@ -157,6 +163,7 @@ class Conselheiro {
 
     return {
       acao, nome: this.nomeAcao(acao), prob: p[acao], valor,
+      plano: plano ? plano.valores : null,
       mask, obs,
       alternativas: Array.from(p)
         .map((v, i) => ({ i, v, nome: this.nomeAcao(i) }))
