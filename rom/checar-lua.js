@@ -23,5 +23,9 @@ for (const m of s.matchAll(/^local (\w+)\s*=/gm)) {
   const uso = s.search(new RegExp("\\b" + m[1] + "\\b"));
   if (uso >= 0 && uso < m.index) { console.log("ERRO: variável " + m[1] + " usada antes de declarada"); erros++; }
 }
+for (const [a, f, nome] of [["{", "}", "chaves"], ["(", ")", "parênteses"], ["[", "]", "colchetes"]]) {
+  const na = n(new RegExp("\\" + a, "g")), nf = n(new RegExp("\\" + f, "g"));
+  if (na !== nf) { console.log(`ERRO: ${nome} desbalanceados (${na} abre, ${nf} fecha)`); erros++; }
+}
 console.log(erros ? `${erros} problema(s)` : "ok");
 process.exit(erros ? 1 : 0);

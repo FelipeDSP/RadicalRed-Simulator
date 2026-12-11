@@ -64,6 +64,41 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
+### 11/12, tarde: o mGBA MAPEADO — o script passa a ter olhos
+
+A automação de botões falhou duas vezes porque navegava às cegas. Agora os
+endereços existem, achados por diff de RAM entre telas (método do diff-save),
+**sem ninguém no teclado**: uma instância-sandbox do mGBA (`mgba-sandbox/`,
+cópia da ROM, do save e dos states), script carregado pelo console Lua da
+janela Scripting via automação de janela, roteiro autônomo
+(`rom/mapear-auto.lua`) partindo do save state `rr.ss3` (menu de ação contra o
+Rotom do Surge), screenshot em cada tela para conferir o rótulo.
+
+| o quê | onde | valores |
+|---|---|---|
+| **qual tela** — `gBattlerControllerFuncs[0]` | `0x03004FE0` (u32) | menu de ação `0x0802E439` · grade de golpes `0x0802EA11` · tela do time `0x08030685` · animação / não é a sua vez `0x0802E3B5` |
+| cursor do menu de ação | `0x02023FF8` | 0 LUTA · 1 BOLSA · 2 PKMN · 3 FUGIR |
+| cursor da grade de golpes | `0x02023FFC` | 0..3, mesma ordem dos golpes |
+| cursor da tela do time (`gPartyMenu.slotId`) | `0x0203B0A9` | 0..5 = slot; **7 = botão Voltar** |
+
+São os endereços do FireRed original — o CFRU não os moveu. A tela do time é
+uma grade 2×3 em ordem de linha (esquerda 0,2,4; direita 1,3,5); BAIXO do slot 4
+vai para Voltar e dá a volta.
+
+Ferramentas: `rom/mapear-menu.lua` (marca telas e despeja IWRAM + EWRAM inteira
+em `ram/mapa-*.hex`), `rom/mapear-auto.lua` (roteiro sem operador),
+`rom/analisar-mapa.py` (análise offline), `rom/fotografar-states.lua` (qual
+state está em batalha), `rom/checar-lua.js` (bloco sem `end`, `local` depois do
+uso, chaves/parênteses), `rom/carregar-script-mgba.ps1` (automação de janela;
+os menus do mGBA do dono estão em **português**: Ferramentas > Scripting...).
+
+**Próximo passo disto:** o `rede-joga.lua` trocar "40 quadros de quietude" por
+`0x03004FE0 == 0x0802E439`, navegar lendo o cursor em vez de empurrá-lo contra
+o canto, e escolher o Pokémon na troca pelo `slotId`. Testar na sandbox contra o
+Surge (state `rr.ss3`) antes de qualquer luta real.
+
+---
+
 ### 11/12: por que o dono não reproduz o replay no jogo — e o que isso achou
 
 O treino da Erika passou a noite e chegou a **92% de avaliação limpa** (dif 1,
@@ -549,7 +584,23 @@ importa, e por isso o passo atual é executá-la da ROM.
 18. **O pool nunca consultou o Hardcore.** 12 de 12 builds da Erika com golpe
     banido (Substitute em todos). Toda vez que entrar fonte nova de golpe ou
     habilidade para o JOGADOR, passar por `golpeLegal`/`habEfetiva`.
-19. **A lista de golpes de corte não está nas flags do `gBattleMoves`.**
+19. **Faixa estreita de RAM custa rodada.** O cursor do time só apareceu quando
+    o mapeador passou a despejar a EWRAM inteira: três rodadas com faixas
+    "prováveis" deram zero. 288 KB por foto é barato; adivinhar faixa não é.
+20. **Amostra rotulada errado envenena o diff.** A segunda amostra de "party0"
+    foi tirada depois de seis setas para cima a partir do slot 2 — e a lista dá
+    a volta, então ela estava em Voltar (7). Exigir constância entre as duas
+    zerava os candidatos. Sempre conferir o screenshot de CADA marca; nunca
+    supor onde um cursor que dá a volta parou.
+21. **`
+` dentro de heredoc vira quebra de linha de verdade** — de novo, agora
+    num `string.format` do Lua. E o conferidor de blocos não via chave `}`
+    sobrando numa tabela; agora conta chaves, parênteses e colchetes.
+22. **Tecla só vai para quem está em primeiro plano.** A janela Scripting mudou
+    de lugar quando o dono minimizou, metade do comando caiu fora do console e
+    a rodada não rodou. Antes de digitar: trazer pelo handle, fotografar a tela,
+    conferir o PID da janela em primeiro plano.
+23. **A lista de golpes de corte não está nas flags do `gBattleMoves`.**
     X-Scissor e Waterfall têm flags idênticas (`0x0000A013`). Procurar bit ali é
     tempo perdido; o que funciona é `rom/sondar-habilidade.py`, que pergunta à
     ROM rodando o cálculo de dano com e sem a habilidade.

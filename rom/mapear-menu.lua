@@ -35,9 +35,11 @@
 -- Cada mapa() leva ~1 s. Marcar o mesmo nome duas vezes é bom, não erro.
 
 local REGIOES = {
+  -- IWRAM inteira e EWRAM INTEIRA. As faixas estreitas custaram tres rodadas:
+  -- o cursor do menu do time nao estava em nenhuma delas (o CFRU aloca essa
+  -- struct no heap). 288 KB por foto, ~1,5 s cada; a rodada toda leva ~80 s.
   { 0x03000000, 0x8000 },
-  { 0x02020000, 0x5000 },
-  { 0x02017000, 0x2000 },
+  { 0x02000000, 0x40000 },
 }
 local DIR = "C:/Users/estud/Desktop/teste/rl-arena/ram/"
 local amostras = {}      -- nome -> lista de fotos; foto = lista de palavras u32
@@ -67,10 +69,30 @@ local function enderecoDe(indice)      -- índice de palavra -> endereço
   return nil
 end
 
+-- Cada foto tambem vai para o disco, em hexadecimal, para a analise ser feita
+-- fora do emulador (rom/analisar-mapa.py) com qualquer criterio — a primeira
+-- analise, feita aqui dentro, foi rigida demais e perdeu o "qual menu".
+local function despejar(nome, k, foto)
+  local f = io.open(string.format("%smapa-%s-%d.hex", DIR, nome, k), "w")
+  if not f then return end
+  local i = 1
+  for _, r in ipairs(REGIOES) do
+    f:write(string.format("regiao %08x %d\n", r[1], r[2]))
+    local pedaco = {}
+    for _ = 1, r[2] // 4 do
+      pedaco[#pedaco + 1] = string.format("%08x", foto[i]); i = i + 1
+      if #pedaco >= 2048 then f:write(table.concat(pedaco)); pedaco = {} end
+    end
+    f:write(table.concat(pedaco), "\n")
+  end
+  f:close()
+end
+
 function mapa(nome)
   if not amostras[nome] then amostras[nome] = {}; ordem[#ordem + 1] = nome end
   local lista = amostras[nome]
   lista[#lista + 1] = fotografar()
+  despejar(nome, #lista, lista[#lista])
   console:log(string.format("[mapa] %-10s amostra %d gravada", nome, #lista))
 end
 
