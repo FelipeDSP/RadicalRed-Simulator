@@ -267,7 +267,25 @@ local TXT_STATE = 0x03000C81
 -- deixou o jogo parado na segunda. 0 é imprimindo, 6 é pausa por tempo.
 local TXT_ESPERA = { [1] = true, [2] = true, [3] = true }
 local quietaN, quietaAss = 0, ""
+local rosterFim = nil
 local ultimoGolpeVisto = 0
+-- LAÇO: a ROM como juiz. Fim de batalha -> registra -> recarrega o save state
+-- -> joga de novo. Não é treino (uma luta por minuto não ensina um PPO); é
+-- avaliação real com centenas de amostras e, com o log dos golpes, a matéria-
+-- prima da próxima autópsia. `rede_laco(2)` liga no slot 2; `rede_laco(false)` desliga.
+local lacoSlot = nil
+local lacoN, lacoVit = 0, 0
+local lacoReload = 0
+local LACO_MAX = 2000
+local LACO_ARQ = DIR .. "laco-erika.txt"
+local function partyViva()
+  local vivos = 0
+  for k = 0, 5 do
+    local o = 0x02024284 + k * 100
+    if emu:read16(o + 32) ~= 0 and emu:read16(o + 86) > 0 then vivos = vivos + 1 end
+  end
+  return vivos
+end
 -- RAM que toda animação mexe e nenhuma espera por tecla mexe
 local function assinaturaBatalha()
   local t = {}
@@ -485,6 +503,17 @@ function rede_forcar(acao)
   end
 end
 
+function rede_laco(slot)
+  if slot == false or slot == nil then
+    lacoSlot = nil
+    log("[rede] laço desligado")
+    return
+  end
+  lacoSlot = slot
+  autoLigado = true; perguntei = false; repetida, nRepetida = nil, 0
+  log(string.format("[rede] LAÇO LIGADO: ao fim de cada batalha recarrego o save state %d e jogo de novo (máx. %d). Resultados em %s", slot, LACO_MAX, LACO_ARQ))
+end
+
 function rede_verboso(v)
   verboso = (v ~= false)
   console:log("[rede] registro de teclas " .. (verboso and "LIGADO" or "desligado"))
@@ -506,15 +535,41 @@ local function aoFrame()
   if tocarFila() then return end
   local bt = emu:read32(BTYPE)
 
+  if bt == 0 and lacoReload > 0 then
+    lacoReload = lacoReload - 1
+    if lacoReload == 0 and lacoSlot then
+      local ok, err = pcall(function() emu:loadStateSlot(lacoSlot) end)
+      log("[rede] laço: save state " .. tostring(lacoSlot) .. " recarregado: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+      ultimoGolpeVisto = 0; perguntei = false; quietaN = 0
+      repetida, nRepetida = nil, 0
+    end
+  end
   if bt == 0 then
     if emLuta then
       emLuta = false
+      rosterFim = roster[1]
       roster = { [0] = {}, [1] = {} }
       -- a automação morre com a batalha: fora dela o A iria para o overworld
       -- (aconteceu: o script atravessou o texto do pós-derrota apertando A)
-      if autoLigado then log("[rede] fim de batalha — automático DESLIGADO") end
-      autoLigado = false; alvo = nil
-      log("[rede] fim de batalha")
+      if lacoSlot then
+        lacoN = lacoN + 1
+        local meusVivos = partyViva()
+        local caidos = 0
+        for _, r in ipairs(rosterFim or {}) do if r.hp == 0 then caidos = caidos + 1 end end
+        local res = meusVivos > 0 and "VITORIA" or "derrota"
+        if res == "VITORIA" then lacoVit = lacoVit + 1 end
+        local linha = string.format("%s | luta %d | %s | %d turnos | %d dela caíram | %d meus vivos | seq até %d",
+          os.date("%H:%M:%S"), lacoN, res, turno, caidos, meusVivos, seq)
+        log("[rede] LAÇO " .. linha .. string.format(" | acumulado %d/%d", lacoVit, lacoN))
+        local f = io.open(LACO_ARQ, "a"); if f then f:write(linha, "\n"); f:close() end
+        alvo = nil
+        if lacoN >= LACO_MAX then lacoSlot = nil; autoLigado = false; log("[rede] laço: limite atingido") end
+        lacoReload = 120                      -- deixa o pós-batalha assentar antes de recarregar
+      else
+        if autoLigado then log("[rede] fim de batalha — automático DESLIGADO") end
+        autoLigado = false; alvo = nil
+        log("[rede] fim de batalha")
+      end
     end
     return
   end
