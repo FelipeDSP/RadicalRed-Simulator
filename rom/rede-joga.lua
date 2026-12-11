@@ -142,6 +142,7 @@ local emLuta = false
 local parado = 0
 local assinaturaAnt = ""
 local perguntei = false     -- já perguntei para ESTA aparição do menu
+local esperaResp = 0        -- quadros esperando a resposta atual
 -- Declaradas aqui de propósito. Sem `local` eram GLOBAIS e sobreviviam ao
 -- `dofile`: uma rodada que repetiu a mesma ação centenas de vezes deixou o
 -- contador alto, e na recarga seguinte a PRIMEIRA resposta já disparou a trava
@@ -657,13 +658,23 @@ local function aoFrame()
       turno = turno + 1
       assinaturaTurno = a
     end
-    if escreverPedido() then aguardando = true end
+    if escreverPedido() then aguardando = true; esperaResp = 0 end
     for s = 0, 1 do if (cooldown[s] or 0) > 0 then cooldown[s] = cooldown[s] - 1 end end
   end
 
   if aguardando then
+    -- TEMPO LIMITE da espera: se o servidor for reiniciado no meio de um pedido
+    -- (aconteceu ao ligar o sorteio), a resposta nunca vem e um menu estático
+    -- não muda a assinatura — ficaria esperando para sempre. 300 quadros sem
+    -- resposta: pergunta de novo, com seq novo.
+    esperaResp = esperaResp + 1
+    if esperaResp > 300 then
+      esperaResp = 0; aguardando = false; perguntei = false
+      log("[rede] sem resposta do servidor em 300 quadros - vou perguntar de novo")
+    end
     local acao, nome = lerResposta()
     if acao then
+      esperaResp = 0
      local ok, err = pcall(function()
       aguardando = false
       ultimaAcao = acao
