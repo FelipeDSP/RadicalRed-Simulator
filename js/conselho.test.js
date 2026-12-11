@@ -41,7 +41,7 @@ const cru = (m) => !m ? null : ({
   /* volateis: a primeira versão do teste não os atravessava e deu 99,58% —
      duas decisões em 475 mudavam. São poucos, mas a rede os lê. */
   substituto: m.substituto, semente: m.semente, protegido: m.protegido,
-  carregando: m.carregando, cooldownTroca: m.cooldownTroca,
+  carregando: m.carregando, cooldownTroca: m.cooldownTroca, itemConsumido: m.itemConsumido,
 });
 
 let decisoes = 0, iguais = 0;

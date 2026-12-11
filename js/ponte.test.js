@@ -33,7 +33,7 @@ const cod = (m) => [m.sp, m.nivel, m.st.atk, m.st.def, m.st.spe, m.st.spa, m.st.
   m.golpes.filter(Boolean).map((g) => g.id).join("."),
   m.golpes.filter(Boolean).map((g) => g.pp).join("."),
   idHab(m.hab), m.tipos[0], m.tipos[1] != null ? m.tipos[1] : m.tipos[0], st6(m),
-  m.hp, m.maxhp, idItem(m.item), m.status || "", m.substituto > 0 ? 1 : 0, m.cooldownTroca || 0].join("|");
+  m.hp, m.maxhp, idItem(m.item), m.status || "", m.substituto > 0 ? 1 : 0, m.cooldownTroca || 0, m.itemConsumido ? 1 : 0].join("|");
 
 let n = 0, iguais = 0;
 const difs = [];

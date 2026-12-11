@@ -70,15 +70,22 @@ local function naRam(p) return p >= 0x02000000 and p <= 0x03FFFFFF end
 
 -- Estado completo de um combatente, como o Conselheiro espera.
 -- Campos: sp|lv|atk|def|spe|spa|spd|golpes|pp|hab|t1|t2|stages|hp|maxhp|item|status|sub
+-- item com que cada especie APARECEU nesta luta: se agora esta sem, foi consumido
+-- (Grassy Seed da Hawlucha -> Unburden). Vai como o campo 19 da linha; o motor
+-- dobra a velocidade e a observacao le a velocidade.
+local itemInicial = {}
 local function mon(slot)
   local o = MONS + slot * STRIDE
   local mv, pp, st = {}, {}, {}
+  local spAqui, itemAqui = emu:read16(o + 0x00), emu:read16(o + 0x2E)
+  if itemAqui ~= 0 and itemInicial[spAqui] == nil then itemInicial[spAqui] = itemAqui end
+  local consumido = (itemInicial[spAqui] ~= nil and itemAqui == 0) and 1 or 0
   for i = 0, 3 do mv[#mv + 1] = emu:read16(o + 0x0C + i * 2) end
   for i = 0, 3 do pp[#pp + 1] = emu:read8(o + 0x24 + i) end
   -- estágios: a ROM guarda 6 como neutro; o lado JS converte
   for i = 0, 7 do st[#st + 1] = emu:read8(o + 0x18 + i) end
   local status2 = emu:read32(o + 0x50)
-  return string.format("%d|%d|%d|%d|%d|%d|%d|%s|%s|%d|%d|%d|%s|%d|%d|%d|%s|%d|%d",
+  return string.format("%d|%d|%d|%d|%d|%d|%d|%s|%s|%d|%d|%d|%s|%d|%d|%d|%s|%d|%d|%d",
     emu:read16(o + 0x00), emu:read8(o + 0x2A),
     emu:read16(o + 0x02), emu:read16(o + 0x04), emu:read16(o + 0x06),
     emu:read16(o + 0x08), emu:read16(o + 0x0A),
@@ -95,7 +102,8 @@ local function mon(slot)
     -- cooldown de troca: 1 no turno em que o Pokémon entrou. Não vem da ROM,
     -- é regra do motor, e entra na máscara de ações legais — sem ele a rede
     -- acha que pode trocar quando não pode.
-    cooldown[slot] or 0)
+    cooldown[slot] or 0,
+    consumido)
 end
 
 local function especie(slot) return emu:read16(MONS + slot * STRIDE + 0x00) end
@@ -106,7 +114,7 @@ local function hp(slot) return emu:read16(MONS + slot * STRIDE + 0x28) end
 -- no banco não toma dano: basta lembrar o último estado de cada um conforme
 -- entra e sai. Isso evita ter de localizar gPlayerParty/gEnemyParty, que era o
 -- maior risco desta etapa.
-local roster = { [0] = {}, [1] = {} }   -- lado -> lista na ordem em que apareceram
+local roster = { [0] = {}, [1] = {} }; itemInicial = {}   -- lado -> lista na ordem em que apareceram
 local ultimo = {}                        -- slot -> espécie vista no frame anterior
 
 local function lado(slot) return slot % 2 end
@@ -549,7 +557,7 @@ local function aoFrame()
     if emLuta then
       emLuta = false
       rosterFim = roster[1]; rosterMeuFim = roster[0]
-      roster = { [0] = {}, [1] = {} }
+      roster = { [0] = {}, [1] = {} }; itemInicial = {}
       -- a automação morre com a batalha: fora dela o A iria para o overworld
       -- (aconteceu: o script atravessou o texto do pós-derrota apertando A)
       if lacoSlot then
@@ -583,7 +591,7 @@ local function aoFrame()
     emLuta = true
     turno = 0
     assinaturaTurno = ""
-    roster = { [0] = {}, [1] = {} }
+    roster = { [0] = {}, [1] = {} }; itemInicial = {}
     cooldown = {}; espAtiva = {}
     console:log("[rede] batalha detectada")
   end

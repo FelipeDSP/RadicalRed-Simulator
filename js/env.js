@@ -112,6 +112,16 @@ class Ambiente {
        * com eles, e o Keldeo rendia metade do previsto. */
       golpesDef: true,
       sementes: true,
+      /* Troca de Pokémon da IA: o ShouldSwitch do CFRU inteiro (14 checagens;
+       * o motor tem 2) + ShouldPivot. Medido em 17 lutas reais contra a Erika:
+       * 32 trocas voluntárias dela, zero previstas pelo motor. `troca: false`
+       * desliga, e é o que o equiv.test usa. */
+      troca: true,
+      /* Frostbite (o RR não tem congelamento: quem leva age normal, perde 1/16
+       * por turno e tem o dano especial pela metade) e o tipo medido do Hidden
+       * Power dos chefes. Os dois vieram do log das lutas reais de 11/12. */
+      frostbite: true,
+      hiddenPower: true,
       /* "continua" (padrão) ou "degraus" (a versão por faixas) */
       recompensa: "continua" }, cfg);
     this._megas = mapearMegas(core);
@@ -166,6 +176,9 @@ class Ambiente {
     if (this.cfg.berries !== false) correcoes.berriesResistencia(this.B);
     if (this.cfg.golpesDef !== false) correcoes.golpesPelaDefesa(this.B);
     if (this.cfg.sementes !== false) correcoes.sementesEUnburden(this.B);
+    if (this.cfg.frostbite !== false) correcoes.frostbite(this.B);
+    if (this.cfg.hiddenPower !== false) correcoes.hiddenPower(this.B);
+    if (this.cfg.troca !== false) correcoes.trocaCfru(this.B);
     if (this.cfg.terreno) terreno.instalar(this.B);
     this.meu = this.cfg.cfgTime.map((c) => new Mon(this.B.C, c));
     this.ia = this._timeChefe();
@@ -311,7 +324,15 @@ class Ambiente {
     const B = this.B;
     for (const m of eu) m._lado = "eu";
     for (const m of ia) m._lado = "ia";
-    if (B.campo.iaVoando) for (const m of ia) m.magnetRise = true;
+    if (B.campo.iaVoando) {
+      for (const m of ia) m.magnetRise = true;
+      /* `entrarEmCampo` zera magnetRise. Enquanto a IA nunca trocava, isso não
+       * aparecia; com a troca do CFRU portada, o Pokémon que entra perdia a
+       * imunidade a Ground da regra do Surge — e a reconstrução da ponte, que
+       * nunca re-entra ninguém, divergia do ambiente (conselho.test 678/680). */
+      const entrar = B.entrarEmCampo.bind(B);
+      B.entrarEmCampo = (m) => { entrar(m); if (m && m._lado === "ia") m.magnetRise = true; };
+    }
     B.aplicarPreStatus(ia);
 
     let aEu = eu[0], aIa = ia[0];
@@ -320,6 +341,11 @@ class Ambiente {
     for (let turno = 1; turno <= maxT; turno++) {
       this.turnoAtual = turno;
       const ctx = B._ctx();
+      /* a correção de troca (ShouldPivot dentro do Positives) precisa saber a
+         reserva da IA antes de qualquer previsão de golpe — e a reconstrução da
+         ponte (conselho.js) faz o mesmo, senão a observação diverge */
+      B._bancoIa = ia.filter((m) => m !== aIa && m.vivo());
+      aIa._pivotarPara = null;
 
       /* a IA decide ANTES do jogador, como no original — ela consome rng, e
        * inverter a ordem mudaria a sequência sorteada */
@@ -409,8 +435,11 @@ class Ambiente {
           if (g && PIVO.has(g.n) && aIa.vivo()) {
             const vivos = ia.filter((m) => m.vivo() && m !== aIa);
             if (vivos.length) {
-              const t = B.ia.melhorTroca(vivos, aEu, ctx);
-              aIa = B.trocarPor(vivos[t.melhor >= 0 ? t.melhor : 0]);
+              /* o ShouldSwitch pode ter escolhido o alvo do pivô (ConfirmAISwitch
+                 com willPivot); senão, o melhor pela nota de troca */
+              const alvoPivo = aIa._pivotarPara && vivos.includes(aIa._pivotarPara) ? aIa._pivotarPara : null;
+              const t = alvoPivo ? null : B.ia.melhorTroca(vivos, aEu, ctx);
+              aIa = B.trocarPor(alvoPivo || vivos[t.melhor >= 0 ? t.melhor : 0]);
               B._reg(`== ${g.n} tirou a IA de campo; entrou ${aIa.nome}`);
             }
           }

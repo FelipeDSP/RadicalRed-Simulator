@@ -113,6 +113,10 @@ function lerMon(txt) {
        divergências que sobravam, todas em Flip Turn (golpe de pivô). O Lua
        rastreia sozinho: basta notar quando o ativo muda. */
     cooldownTroca: +c[18] || 0,
+    /* campo 19: o item ja foi consumido (Unburden). O Lua infere: o Pokemon
+       apareceu com item e agora esta sem. Sem isto a velocidade da Hawlucha da
+       Erika sai pela metade na observacao. */
+    itemConsumido: c[19] === "1",
   };
 }
 

@@ -206,6 +206,67 @@ console.log("Grassy Seed + Unburden — a Hawlucha da Erika");
 }
 
 
+console.log("");
+console.log("Frostbite — o RR não congela: age normal, dano especial pela metade, 1/16 por turno");
+{
+  const { sem, com } = par();
+  const aS = mon(sem, "Slowbro-Galar", ["Sludge Bomb", "Thunder Wave"], "Regenerator"), aC = mon(com, "Slowbro-Galar", ["Sludge Bomb", "Thunder Wave"], "Regenerator");
+  const dS = mon(sem, "Urshifu-Rapid-Strike", ["Ice Punch"], "Unseen Fist"), dC = mon(com, "Urshifu-Rapid-Strike", ["Ice Punch"], "Unseen Fist");
+  aS.status = "frz"; aC.status = "frz";
+  conferir("com frostbite, Sludge Bomb cai para a metade (ROM: 81 -> 39)", com.danoMedio(aC, aC.golpes[0], dC), Math.floor(sem.danoMedio(aS, aS.golpes[0], dS) * 0.5));
+  conferir("quem tem frostbite AGE (o motor pulava o turno)", com.podeAgir(aC), true);
+  conferir("...e continua com o status", aC.status, "frz");
+  const hp = aC.hp; com.fimTurno(aC);
+  conferir("perde 1/16 no fim do turno", hp - aC.hp, Math.floor(aC.maxhp / 16));
+  const fS = mon(sem, "Urshifu-Rapid-Strike", ["Ice Punch"], "Unseen Fist"), fC = mon(com, "Urshifu-Rapid-Strike", ["Ice Punch"], "Unseen Fist");
+  fS.status = "frz"; fC.status = "frz";
+  conferir("golpe FÍSICO com frostbite não cai", com.danoMedio(fC, fC.golpes[0], dC), sem.danoMedio(fS, fS.golpes[0], dS));
+}
+
+console.log("");
+console.log("Hidden Power — tipo medido por espécie (Toxtricity da Erika: Grass)");
+{
+  const { sem, com } = par();
+  const aS = mon(sem, "Toxtricity", ["Hidden Power"], "Punk Rock"), aC = mon(com, "Toxtricity", ["Hidden Power"], "Punk Rock");
+  const dS = mon(sem, "Swampert", ["Surf"], "Damp"), dC = mon(com, "Swampert", ["Surf"], "Damp");
+  conferir("contra Swampert (Water/Ground) sai 4x do Normal", com.danoMedio(aC, aC.golpes[0], dC) >= sem.danoMedio(aS, aS.golpes[0], dS) * 3.5, true);
+  const oS = mon(sem, "Kartana", ["Hidden Power"], "Beast Boost"), oC = mon(com, "Kartana", ["Hidden Power"], "Beast Boost");
+  conferir("outra espécie (sem medida) fica como está", com.danoMedio(oC, oC.golpes[0], dC), sem.danoMedio(oS, oS.golpes[0], dS));
+}
+
+console.log("");
+console.log("Troca da IA — ShouldSwitch do CFRU, sem crédito ofensivo de reserva (medido na ROM)");
+{
+  const path2 = require("path");
+  const { Campo } = require(path2.join(MOTOR, "campo.js"));
+  const B = new Batalha(core, { rng: () => 0.5, campo: new Campo({ terreno: "grama", terrenoPerm: true }) });
+  correcoes.instalar(B);
+  const urshifu = mon(B, "Urshifu-Rapid-Strike", ["Ice Punch", "Brick Break", "Rock Smash", "Low Sweep"], "Unseen Fist"); urshifu._lado = "eu";
+  const sceptile = mon(B, "Sceptile-Mega", ["Swords Dance", "Bullet Seed", "Draco Barrage", "High Horsepower"], "Lightning Rod"); sceptile._lado = "ia";
+  const slowbro = mon(B, "Slowbro-Galar", ["Thunder Wave", "Sludge Bomb", "Flamethrower", "Teleport"], "Regenerator"); slowbro.item = "Black Sludge"; slowbro._lado = "ia";
+  const hawlucha = mon(B, "Hawlucha", ["Swords Dance", "Acrobatics", "Close Combat", "Stone Edge"], "Unburden"); hawlucha._lado = "ia";
+  const kartana = mon(B, "Kartana", ["Swords Dance", "Grassy Glide", "Cut", "Sacred Sword"], "Beast Boost"); kartana.item = "Life Orb"; kartana._lado = "ia";
+  const toxtricity = mon(B, "Toxtricity", ["Boomburst", "Volt Switch", "Overdrive", "Hidden Power"], "Punk Rock"); toxtricity.item = "Life Orb"; toxtricity._lado = "ia";
+  const banco = [hawlucha, slowbro, toxtricity, kartana];
+  const ctx = B._ctx();
+  const t = B.ia.melhorTroca(banco, urshifu, ctx);
+  conferir("Slowbro resiste tudo do Urshifu (ROM foto-002: 17/f2)", t.notas[1], 17);
+  conferir("Kartana NÃO ganha crédito por matar (ROM: 13/f64)", t.notas[3], 13);
+  const tr = B.ia.deveTrocar(sceptile, urshifu, banco, ctx);
+  conferir("Sceptile inteiro sai do Urshifu (luta real: 3 de 3)", !!(tr && tr.trocar), true);
+  conferir("...para o Slowbro", tr && tr.trocar ? banco[tr.alvo].nome : "-", "Slowbro-Galar");
+  /* o Slowbro a 13% com Regenerator sai, e cura 1/3 ao sair */
+  slowbro.hp = 19; sceptile.hp = sceptile.maxhp;
+  const banco2 = [hawlucha, sceptile, toxtricity, kartana];
+  const tr2 = B.ia.deveTrocar(slowbro, urshifu, banco2, ctx);
+  conferir("Slowbro a 13% sai (Regenerator; luta real: 5 de 5)", !!(tr2 && tr2.trocar), true);
+  conferir("...e regenera 1/3 ao sair", slowbro.hp, 19 + Math.floor(slowbro.maxhp / 3));
+  /* quem acabou de entrar não troca */
+  const fresco = mon(B, "Sceptile-Mega", ["Swords Dance", "Bullet Seed", "Draco Barrage", "High Horsepower"], "Lightning Rod"); fresco._lado = "ia"; fresco.cooldownTroca = 1;
+  const tr3 = B.ia.deveTrocar(fresco, urshifu, [hawlucha, slowbro, toxtricity, kartana], ctx);
+  conferir("quem acabou de entrar não sai no mesmo turno", !!(tr3 && tr3.trocar), false);
+}
+
 console.log(`\n${ok} ok · ${falhou} erro(s)`);
 if (falhou) { console.log("\nDIVERGÊNCIA — não usar."); process.exit(1); }
 console.log("OK — as correções disparam onde devem e só onde devem.");

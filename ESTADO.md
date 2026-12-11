@@ -64,6 +64,84 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
+### 11/12, noite (3): a TROCA da Erika medida na ROM — e três mentiras do simulador
+
+O dono apontou: "ela não aprendeu a jogar o jogo, aprendeu a vencer a simulação".
+Medi antes de discordar, e ele tinha razão. A rede ganhava 75% no simulador e
+**0/5 no jogo**. Três causas, todas medidas e corrigidas (atrás de flag, em
+`js/correcoes.js`):
+
+**1. A troca de Pokémon nunca tinha sido medida — e estava errada inteira.**
+`js/conferir-troca-real.js` cruza o `ponte/diario.jsonl` (estado completo de 372
+decisões em 17 lutas reais) com o que a IA do motor faria no mesmo estado:
+
+| | real | motor ANTES | motor AGORA |
+|---|---|---|---|
+| ficou em campo | 246 | 246 (100%) | 212 (86%)* |
+| trocou voluntariamente | 32 | **0** (0%) | 32 (100%), mesmo alvo 31 |
+| quem entra após queda | 21 | 12 (57%) | 19 (90%) |
+
+\* dos 34 "trocaria e ela ficou", 5 são re-perguntas no mesmo turno (artefato do
+log) e 3 são o Ogerpon a 17% que o motor manda pivotar com U-turn e a ROM mandou
+Knock Off (bônus de Knock Off não portado).
+
+O motor tinha 2 das 14 checagens do `ShouldSwitch` do CFRU. Portei as que valem
+em simples (`trocaCfru`): absorver golpe previsto, só golpes ruins, **Natural
+Cure/Regenerator**, dano secundário, evitar morte, ataque rebaixado, **guardar o
+sweeper** (+ `SwitchToBestResistMon`), e o `ShouldPivot` que decide U-turn/Volt
+Switch. Mais a previsão do golpe do jogador pelos próprios scripts
+(`PredictMovesForBanks`).
+
+**O achado que NÃO está no CFRU:** a ROM do RR **não credita a ofensiva da
+reserva**. Achei `CalcMostSuitableMonToSwitchInto` em **0x090D7168** (assinatura:
+memset 12+6+6+6 = scores/flags/toxicSpikes/hazards; lê gBattleStruct+0x5C =
+monToSwitchIntoId e compara com 6), rodei a função da ROM sobre as 40 fotos de
+decisões reais da Erika (`rom/troca_foto.py`) e li scores e flags onde ela os
+copia (**0x02018220** s16[6], **0x02018232** u8[6], achados pelo rastro de
+escritas do interpretador). Em 144 candidatos, as flags são só OUTSPEEDS (64),
+RESIST_ALL (2), WALLS (8) e FAINTS (128) — **nunca KO_FOE, REVENGE ou 2HKO**. É
+isso que explica Sceptile (e não Kartana) contra o Empoleon, Hawlucha (e não
+Toxtricity) contra o Gyarados, Slowbro quando o Sceptile sai do Urshifu. Com o
+crédito do CFRU, a Kartana venceria todas, e no jogo nunca foi a escolhida.
+Com isso, mais a recuperação passiva nos limiares (Black Sludge + Grassy
+Terrain fazem o Slowbro "resistir tudo") e o dano a 93%, a nota do port bate a
+da ROM em **144/144 candidatos (100%)**; a escolha final bate em 31/40, o resto
+é o sorteio de empate da ROM (`AIRandom() % 100 < 50`).
+
+**2. Frostbite.** O RR não tem congelamento. O Slowbro-Galar levou Ice Punch,
+ficou com o bit 0x20 ("frz" para o motor) e **atacou todo turno** com Sludge Bomb
+a 0,38x do motor (19 amostras). Rodei o `CalcFinalAIMoveDamage` da ROM no estado
+exato (`rom/dano_estado.py`): 81 sem o status, **39 com** — metade. Frostbite:
+age normal, dano ESPECIAL pela metade, 1/16 por turno, não descongela. Pesa dos
+dois lados: a rede amava o Ice Punch (94–100% das escolhas do Urshifu) porque no
+motor congelar era turno grátis. Com a correção e a cura do terreno descontada,
+o Sludge Bomb real/motor = **1,00 (n=25)**; High Horsepower 0,96 (n=6).
+
+**3. Hidden Power da Toxtricity é Grass** (149 no Swampert = 4x com o terreno; o
+motor, Normal, dava 32). Os IVs da tabela dão Fire ou Ground, então o tipo é
+MEDIDO por espécie em `rom/hidden-power.json`.
+
+Também: **Regenerator** (Slowbro saiu a 19 e a party na RAM mostrava 69 =
++1/3) e **Natural Cure** entram na saída; o `magnetRise` do Surge sobrevive à
+re-entrada (o `entrarEmCampo` zerava e a reconstrução divergia); o campo 19 do
+protocolo leva `itemConsumido` (Unburden) — `conselho.test` 680/680 e
+`ponte.test` 547/547 de novo.
+
+**A "divergência" do Grassy Glide (82 vs 183) era leitura errada do log**: o
+`meu hp 56` da linha é o HP ANTES do golpe, e a Primarina já estava a 56 — os 82
+foram do Volt Switch do turno anterior. A ROM dá 236 para o Grassy Glide (mata).
+Mesma classe de erro do "Secret Sword pela metade": conferir o par antes/depois,
+não um número solto.
+
+**Guardas:** `correcoes.test` 44/44 (14 novos), `equiv.test` 60/60, `rede.test`
+300/300, `conselho.test` 680/680, `ponte.test` 547/547.
+
+**Em curso:** a população da Erika foi reiniciada do checkpoint
+`corridas/pop-erika-1797013002` (72,5M passos) com o simulador corrigido — a
+rede anterior (75% no sim) foi treinada contra uma Erika que não troca e um Ice
+Punch que congela; o número dela não vale. O que vale é a próxima **avaliação
+limpa** e, depois, **10 lutas reais** (`rede_laco(2)` com o save state 2).
+
 ### 11/12, noite (2): o LAÇO de lutas reais está rodando na janela do dono
 
 `rede_laco(2)` no `rede-joga.lua`: fim de batalha → registra em
@@ -550,6 +628,20 @@ ROM: `rom.gba`, md5 `b9bb2b2b121609a0e81d12efc3fceaca`.
 
 ### Endereços confirmados
 
+- `0x090D7168` **CalcMostSuitableMonToSwitchInto** (quem entra). Scores em
+  `0x02018220` (s16[6]) e flags em `0x02018232` (u8[6]) = gNewBS->ai.monIdToSwitchInto*;
+  best/second em `0x020181F6/F7`. Achados por assinatura (memset 12+6+6+6) e rastro
+  de escritas. Antes de chamar: gActiveBattler (`0x02023BC4`) = 1 e
+  gBattleStruct(`0x02023FE8`)+0x5C+1 = 6, senão devolve o cache da decisão passada.
+- `0x0202402C` **gEnemyParty** (= gPlayerParty − 600), struct de 100 bytes sem
+  criptografia: espécie +32, item +34, golpes +44, PP +52, IVs/ab +72, status +80,
+  nível +84, HP +86, maxHP +88, stats +90..+98. `0x02023BCE` gBattlerPartyIndexes (u16[4]).
+- `0x0300500C` **gSaveBlock2Ptr**: as fotos não trazem IWRAM e a função de troca
+  compara o TID do dono — `rom/troca_foto.py` injeta a IWRAM de um `ram/mapa-*.hex`.
+- `CalcFinalAIMoveDamage` **limita o dano ao HP do alvo** — 56 na Primarina a 56
+  não é "a Kartana faz 56", é o teto. Para medir, pôr o alvo a 999.
+- status1 bit `0x20` = **frostbite** no RR (o `#ifdef FROSTBITE` do CFRU), não congelamento.
+
 | o quê | onde | como foi achado |
 |---|---|---|
 | `gBattleMons` | `0x02023BE4`, stride `0x58` | do `SemiSmart`: `movs r0,#0x58; muls` |
@@ -643,6 +735,13 @@ Cada uma é correção medida, ligada por padrão, desligável por flag. O
 ---
 
 ## Números medidos
+
+- **Troca da Erika em 17 lutas reais** (`js/conferir-troca-real.js`): voluntária
+  32/32 (alvo 31), quem entra 19/21, ficou 212/246. Nota por candidato igual à da
+  ROM em 40 fotos (`rom/troca_foto.py`): **144/144**; escolha final 31/40 (resto é empate sorteado).
+- **Dano real/motor pelo log** (`js/conferir-dano-log.js`, só o formato novo do
+  log): Sludge Bomb com frostbite **1,00 (n=25)**, High Horsepower 0,96 (n=6).
+- Frostbite na própria ROM: Sludge Bomb 81 → **39** com o bit 0x20.
 
 | o quê | valor | contra o quê |
 |---|---|---|
@@ -775,11 +874,35 @@ importa, e por isso o passo atual é executá-la da ROM.
 
 ---
 
+24. **`CalcFinalAIMoveDamage` devolve no máximo o HP do alvo.** Três golpes
+    diferentes dando 56 não é mistério, é teto. Alvo a 999 para medir.
+25. **`meu hp` na linha "usou o golpe" é ANTES do golpe.** O "Grassy Glide tirou
+    82" era o Volt Switch do turno anterior. Sempre o par antes/depois.
+26. **O formato antigo do log** ("chefe (espécie) usou...") não serve para
+    medir dano: razões 0,04–0,2. `conferir-dano-log.js` só lê o formato novo.
+27. **O HP da decisão seguinte já tem a cura do fim do turno** (Grassy Terrain
+    1/16 em quem está no chão) — somar de volta, senão o dano sai 20% baixo.
+28. **A função de troca da ROM devolve o cache** (`monToSwitchIntoId`) se não
+    for 6 — numa foto depois de uma troca ela "escolhe" quem já está em campo.
+29. **Dois `Bash` em paralelo compartilham o cwd**: um `cd` numa chamada quebra
+    a outra ("No such file js/..."). Caminhos absolutos em tudo.
+30. **Heredoc de Python com aspas triplas e JS dentro**: o bash quebrou com "unexpected
+    EOF" sem motivo visível. Patch grande vai para arquivo no scratchpad.
+31. **Reconstrução diverge quando a IA passa a trocar:** `itemConsumido`
+    (Unburden) e `magnetRise` não atravessavam. Nunca apareceu antes porque a IA
+    nunca trocava — toda correção que muda o COMPORTAMENTO reabre os testes de ponte.
+
 ## Abertos
 
-- **`ShouldSwitch`**: a ordem das 14 checagens não foi localizada (provavelmente
-  embutida). Os pesos conferem com o CFRU de origem; só a ordem é inferida. Por
-  isso a medida de fidelidade cobre **escolha de golpe**, não troca.
+- **`ShouldSwitch`**: a função em si segue sem endereço na ROM, mas o seu
+  RESULTADO está medido em 17 lutas reais (32/32 trocas voluntárias previstas) e o
+  `CalcMostSuitableMonToSwitchInto` (0x090D7168) bate 144/144 em nota. Sobram: o
+  bônus do Knock Off no Positives (o Ogerpon a 17% usou Knock Off onde o port
+  pivota com U-turn) e o `ShouldSwitchToAvoidDeath` sem caso real que o exercite.
+- **Ofensiva da reserva**: por que a ROM não a credita (RR desligou? cache
+  `monMaxDamage` vazio?) — não importa para o port, mas importa para saber se
+  vale para OUTROS chefes. Medir com fotos de outro ginásio (`rom/troca_foto.py`
+  aceita qualquer foto; `TERRENO=` vazio para quem não tem terreno).
 - **Crítico**: a tabela de gen 3 (`{16,8,4,3,2}`) tem **zero** ocorrências na
   ROM. 1/24 e ×1,5 seguem como suposição. `rom/registrar-dano.lua` +
   `js/conferir-dano-real.js` medem isso a partir de batalha real — falta coletar.
@@ -823,3 +946,9 @@ rom/extrair-flags.py      beco sem saída, guardado para não repetir
 rom/*.lua           scripts de mGBA (coletor e conselho)
 replay/painel.html  painel ao vivo
 ```
+js/conferir-troca-real.js   troca da Erika real (diário) × motor: ficou/trocou/quem entra
+js/conferir-dano-log.js     dano real (log do mGBA) × motor, por golpe
+rom/troca_foto.py           CalcMostSuitableMonToSwitchInto da ROM sobre fotos × port (nota por candidato)
+rom/sondar-troca.py         bissecção dos limiares de troca da ROM (ofensiva da reserva = 0)
+rom/dano_estado.py          CalcFinalAIMoveDamage da ROM num estado do diário, com cada entrada desligada
+rom/hidden-power.json       tipo medido do Hidden Power por espécie de chefe

@@ -63,6 +63,10 @@ function aplicarEm(mon, cru, core) {
   mon.protegido = !!cru.protegido;
   mon.carregando = cru.carregando || null;
   mon.cooldownTroca = cru.cooldownTroca || 0;
+  /* Unburden: o item já foi consumido (Grassy Seed da Hawlucha). A velocidade
+     dobra, e a observação lê a velocidade — sem isto a reconstrução divergia
+     (conselho.test 678/680) assim que a IA passou a trocar de verdade. */
+  mon.itemConsumido = !!cru.itemConsumido;
   if (cru.mv) {
     mon.golpes = cru.mv.map((id, k) => {
       const m = core.moves[id];
@@ -125,6 +129,9 @@ class Conselheiro {
     env.aIa = env.ia[estado.ativoIa] || env.ia.find((m) => m && m.vivo());
     for (const m of env.meu) if (m) m._lado = "eu";
     for (const m of env.ia) if (m) m._lado = "ia";
+    /* o mesmo que o laço do ambiente faz no começo do turno (ver env.js) */
+    env.B._bancoIa = env.ia.filter((m) => m && m !== env.aIa && m.vivo());
+    if (env.aIa) env.aIa._pivotarPara = null;
     env.ctx = env.B._ctx();
     env.turnoAtual = estado.turno || 0;
     if (env.B.pocao) env.B.pocao.n = estado.pocoes != null ? estado.pocoes : env.B.pocao.n;

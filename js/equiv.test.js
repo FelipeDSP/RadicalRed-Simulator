@@ -74,6 +74,9 @@ function viaAmbiente(dados, cfgTime, chefe, semente, pocoes) {
     berries: false,
     golpesDef: false,
     sementes: false,
+    troca: false,
+    frostbite: false,
+    hiddenPower: false,
     /* 0x7 explícito: o lado do motor chama rodar(..., 0x7), então o espelho tem
        de usar a mesma flag para o teste medir espelhamento e não configuração. */
     flagsIA: 0x7,

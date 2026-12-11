@@ -1,0 +1,4 @@
+{
+  "_": "tipo do Hidden Power por espécie de chefe, MEDIDO em luta real (os IVs da tabela não reproduzem). ids de tipo do rr-core: 12 = Grass",
+  "1141": { "tipo": 12, "nome": "Toxtricity (Erika)", "fonte": "11/12/2026: 149 de dano no Swampert a 100% = 4x Grass com Grassy Terrain; o motor (Normal) dava 32" }
+}
