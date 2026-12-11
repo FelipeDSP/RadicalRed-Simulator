@@ -71,9 +71,12 @@ function notasDoPort(ia, atk, def, flags) {
 
 const B = new Batalha(core, { rng: () => 0.5 });
 /* as correções medidas entram aqui também: medir contra um motor sem elas
-   seria medir a fidelidade de algo que o treino não usa. */
+   seria medir a fidelidade de algo que o treino não usa. A IA calibrada entra
+   ANTES do instalar: a correção de troca envolve `B.ia._positives` (pivô,
+   Knock Off), e medir uma IA avulsa mediria o que o treino não usa. */
+B.ia = new IACalibrada(B.C, () => 0.5, B);
 require("./correcoes.js").instalar(B);
-const ia = new IACalibrada(B.C, () => 0.5, B);
+const ia = B.ia;
 
 let n = 0, exatas = 0, erroTotal = 0;
 const porEfeito = new Map();

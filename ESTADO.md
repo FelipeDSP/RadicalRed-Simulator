@@ -146,6 +146,21 @@ jogo: X" para cada um (6/6 batem no save de teste).
 60 lutas), contra 75% da mesma população antes da correção. Esse é o número
 honesto do simulador hoje; o do jogo ainda é 0/5.
 
+**Escolha de golpe da Erika (gabarito das 40 fotos, 184 notas exatas):** o port
+acertava 52,7% das notas; o Thunder Wave levava -10 duas vezes (Negatives E
+calibrada) e o bônus é +5/+6 pela velocidade pós-paralisia (AI_PARALYZE_CHECKS)
+— corrigido, **63,6%**. O que sobra NÃO está no CFRU: a ROM dá 90 ao Boomburst e
+91 ao Hidden Power da Toxtricity (Volt Switch 102, Overdrive 100) e 109/100/91
+ao Teleport conforme o HP, e o interpretador rodando os três scripts dela sobre a
+mesma foto devolve 100 — é um pós-processamento do Radical Red depois dos scripts
+(`ia_foto.py foto-031`: 1/4 idênticas). Isso é trabalho de desmontar o chamador
+(`ChooseMoveOrAction_Singles`), não de ler o CFRU. Nas DECISÕES observadas o
+efeito é pequeno: Sceptile → High Horsepower, Slowbro → Thunder Wave/Sludge
+Bomb, Toxtricity → Volt Switch saem iguais; o Teleport o motor descarta e no
+jogo o Slowbro nunca o usou em 17 lutas. Também: `calibrar-gabarito.js` agora
+mede `B.ia` com as correções instaladas (antes media uma IA avulsa, sem o pivô
+e o Knock Off). Grassy Terrain conferido na ROM: 1,3× nas duas bases de foto.
+
 **Em curso:** a população da Erika foi reiniciada do checkpoint
 `corridas/pop-erika-1797013002` (72,5M passos) com o simulador corrigido — a
 rede anterior (75% no sim) foi treinada contra uma Erika que não troca e um Ice

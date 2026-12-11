@@ -145,8 +145,16 @@ class IACalibrada extends IA {
         if (pct >= 100) return nota - 10;
         return nota;
       }
-      case EF.PARALISA:
-        return def.status ? nota - 10 : nota + 6;
+      case EF.PARALISA: {
+        /* O -10 do alvo ja com status e do NEGATIVES (ia.js ja aplica); somar
+           de novo dava 80 onde a ROM da 90 (gabarito da Erika: 23 de 23 notas).
+           O bonus e o AI_PARALYZE_CHECKS do CFRU: +6 se, paralisado, o alvo
+           passa a ser mais lento que eu (defSpeed >= atkSpeed && defSpeed/2 <
+           atkSpeed); senao +5. Slowbro (45) vs Urshifu (104): 105 na ROM. */
+        if (def.status) return nota;
+        const vA = B.velocidade(atk), vD = B.velocidade(def);
+        return nota + ((vD >= vA && vD / 2 < vA) ? 6 : 5);
+      }
       case EF.SLEEP_TALK:
         return nota - 10;                                   // 44 de 49
       case EF.CALM_MIND: {
