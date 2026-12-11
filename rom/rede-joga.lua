@@ -33,6 +33,15 @@ local STRIDE  = 0x58
 local SLOTS   = 4
 
 local DIR = "C:/Users/estud/Desktop/teste/rl-arena/ponte/"
+-- Tudo que vai ao console vai tambem para este arquivo. O console do mGBA so
+-- mostra as ultimas linhas e os erros de callback somem na rolagem; foi isso
+-- que escondeu por duas rodadas um erro no meio do tratamento da resposta.
+local LOG = DIR .. "rede-log.txt"
+local function log(s)
+  console:log(s)
+  local f = io.open(LOG, "a")
+  if f then f:write(s, "\n"); f:close() end
+end
 local PEDIDO = DIR .. "pedido.txt"
 local RESPOSTA = DIR .. "resposta.txt"
 
@@ -125,7 +134,7 @@ local POCOES = 10
 
 local turno = 0
 local assinaturaTurno = ""   -- última situação que contou como turno novo
-local seq = 0
+local seq = (os.time() % 3600) * 1000   -- único por carga; ver escreverPedido
 local aguardando = false
 local ultimaAcao = nil
 local frame = 0
@@ -149,6 +158,11 @@ end
 
 local function escreverPedido()
   seq = seq + 1
+  -- A resposta ANTERIOR sai do caminho antes do pedido novo. Sem isto, depois
+  -- de um `dofile` (seq volta ao comeco) o Lua lia a resposta.txt da sessao
+  -- passada, cujo seq coincidia, e agia com uma decisao velha — "acao 0" num
+  -- turno em que o servidor tinha mandado "trocar para Feraligatr".
+  os.remove(RESPOSTA)
   local f = io.open(PEDIDO, "w")
   if not f then console:log("[rede] não consegui escrever " .. PEDIDO); return false end
   local linhas = { tostring(seq) }
@@ -169,6 +183,18 @@ local function escreverPedido()
   linhas[#linhas + 1] = string.format("TURNO %d", turno)
   linhas[#linhas + 1] = string.format("POCOES %d", POCOES)
   linhas[#linhas + 1] = string.format("ENTRADA %d", (hp(0) == 0) and 1 or 0)
+  -- A ORDEM REAL DA PARTY, lida de gPlayerParty (0x02024284, passo 100, especie
+  -- em +32, HP em +86 — struct do CFRU, sem criptografia; endereco confirmado
+  -- na foto de RAM da sandbox). Sem isto o servidor falava em slots da ordem
+  -- do JSON dele, e "troque para o slot 0" apontava para o Quaquaval desmaiado
+  -- em vez do Urshifu: o script ficou preso na tela de troca forcada.
+  local partes = {}
+  for k = 0, 5 do
+    local o = 0x02024284 + k * 100
+    local sp = emu:read16(o + 32)
+    if sp ~= 0 then partes[#partes + 1] = string.format("%d.%d", sp, emu:read16(o + 86)) end
+  end
+  linhas[#linhas + 1] = "PARTY " .. table.concat(partes, ",")
   f:write(table.concat(linhas, "\n") .. "\nFIM\n")
   f:close()
   return true
@@ -221,6 +247,25 @@ local F_TIME   = 0x08030685
 local CUR_ACAO  = 0x02023FF8
 local CUR_GOLPE = 0x02023FFC
 local CUR_TIME  = 0x0203B0A9
+-- A CAIXA DE TEXTO COM ▼ ("Urshifu desmaiou!") tem o MESMO ponteiro da animação
+-- (0x0802E3B5), então o ponteiro sozinho não diz que o jogo está esperando A.
+-- O segundo sinal é o estado do impressor de texto: 0x03000C81 vale 1 só com a
+-- caixa parada esperando botão (menus: 3; animação: 0) — medido em fotos de
+-- RAM da sandbox, três amostras na caixa e sete fora dela. No FireRed esse é o
+-- RENDER_STATE_WAIT do TextPrinter.
+--
+-- POR QUE NÃO APERTAR A ÀS CEGAS: um A fora de hora numa caixa SIM/NÃO
+-- (aprender golpe ao subir de nível) escolhe SIM e pode apagar um golpe da run.
+-- No cap de nível não há subida de nível, então na luta de chefe o risco some;
+-- mesmo assim o A só sai com os dois sinais juntos, nunca por tempo.
+local F_ANIM    = 0x0802E3B5
+local TXT_STATE = 0x03000C81
+-- Estados do impressor que ESPERAM BOTÃO (RenderText do FireRed): 1 WAIT,
+-- 2 CLEAR (espera e limpa), 3 SCROLL_START (espera e rola). Medido: "Urshifu
+-- desmaiou!" deu 1; "Feraligatr desmaiou!" deu 2 — e a regra que só aceitava 1
+-- deixou o jogo parado na segunda. 0 é imprimindo, 6 é pausa por tempo.
+local TXT_ESPERA = { [1] = true, [2] = true, [3] = true }
+local esperandoA = 0
 
 local K = C.GBA_KEY
 local NOMES = {}
@@ -247,7 +292,7 @@ end
 
 local function apertar(t)
   tecla = t; faseTecla = 0
-  if verboso then console:log("[rede] tecla " .. (NOMES[t] or tostring(t))) end
+  if verboso then log("[rede] tecla " .. (NOMES[t] or tostring(t))) end
 end
 
 -- um passo numa grade 2 colunas × N linhas: devolve a tecla que aproxima `cur` de `dest`
@@ -259,9 +304,28 @@ local function passoGrade(cur, dest)
   return nil
 end
 
+-- A tela do time NÃO segue a ordem de gPlayerParty: segue a ORDEM DE BATALHA,
+-- em que quem entra em campo passa a ser mostrado primeiro. O mapa fica em
+-- gBattlePartyCurrentOrder (0x0203B0DC): 3 bytes, dois slots por byte, nibble
+-- ALTO primeiro — `01 23 45` com a party intacta, `10 23 45` depois de o
+-- Urshifu (slot 1) entrar. Medido em duas fotos de RAM da sandbox. O servidor
+-- fala em slot da party (vem da linha PARTY); aqui vira posição do menu.
+local ORDEM_BATALHA = 0x0203B0DC
+local function posicaoNoMenu(slotParty)
+  for pos = 0, 5 do
+    local b = emu:read8(ORDEM_BATALHA + (pos // 2))
+    local idx = (pos % 2 == 0) and (b >> 4) or (b & 0xF)
+    if idx == slotParty then return pos end
+  end
+  return slotParty            -- vetor ilegível: cai na suposição antiga
+end
+
 local function planejar(acao)
   if acao <= 3 then alvo = { tipo = "golpe", i = acao }
-  elseif acao <= 9 then alvo = { tipo = "troca", slot = acao - 4 }
+  elseif acao <= 9 then
+    local pos = posicaoNoMenu(acao - 4)
+    if verboso then console:log(string.format("[rede] troca: slot %d da party = posição %d no menu", acao - 4, pos)) end
+    alvo = { tipo = "troca", slot = pos }
   else
     console:log("[rede] a rede quer usar POÇÃO — use você, eu não mexo na mochila")
     return false
@@ -272,7 +336,22 @@ end
 
 -- Roda a cada quadro. Devolve true enquanto há objetivo em curso.
 local function tocarFila()
-  if alvo == nil then return false end
+  if alvo == nil then
+    -- sem objetivo: só a caixa de texto com ▼ merece um A, e só depois de 20
+    -- quadros parada nos dois sinais, com folga de 30 quadros entre apertos
+    if autoLigado and tecla == nil and emu:read32(BTYPE) ~= 0
+       and emu:read32(CTRL) == F_ANIM and TXT_ESPERA[emu:read8(TXT_STATE)] then
+      esperandoA = esperandoA + 1
+      if esperandoA >= 20 then
+        esperandoA = -30
+        apertar(K.A)
+        return true
+      end
+    else
+      if esperandoA > 0 then esperandoA = 0 elseif esperandoA < 0 then esperandoA = esperandoA + 1 end
+    end
+    if tecla == nil then return false end
+  end
   -- tecla em curso: 4 quadros apertada, 6 solta (o jogo precisa da borda)
   if tecla ~= nil then
     if faseTecla == 0 then emu:setKeys(1 << tecla)
@@ -299,6 +378,12 @@ local function tocarFila()
       if c ~= alvo.i then apertar(passoGrade(c, alvo.i))
       else apertar(K.A); subFase = 1 end
     elseif f == F_TIME then
+      if hp(0) == 0 then
+        -- troca FORÇADA e a resposta foi um golpe: não há o que apertar. Antes
+        -- isto virava B infinito até o limite; agora desliga e avisa.
+        console:log("[rede] o jogo pede quem ENTRA e a resposta foi um golpe — automático DESLIGADO")
+        autoLigado = false; alvo = nil; return false
+      end
       apertar(K.B)                     -- não era para estar aqui: volta
     else
       -- animação: se já confirmei o golpe, o objetivo acabou
@@ -319,11 +404,15 @@ local function tocarFila()
         if c == 7 then apertar(K.UP)                       -- saiu do Voltar
         elseif c ~= alvo.slot then apertar(passoGrade(c, alvo.slot))
         else apertar(K.A); subFase = 1 end                 -- abre o submenu do Pokémon
-      else
+      elseif subFase == 1 then
         -- submenu aberto: TROCAR é a primeira opção. Se o slotId mudou, o A
         -- anterior não foi no slot certo — volta à fase 0.
         if c ~= alvo.slot then subFase = 0
         else apertar(K.A); subFase = 2 end
+      else
+        -- TROCAR já confirmado: a tela do time ainda fica aberta alguns quadros
+        -- enquanto o jogo monta a entrada. Apertar A aqui de novo (como a
+        -- primeira versão fazia) só atropela texto; espera a tela mudar.
       end
     else
       if subFase >= 1 then alvo = nil; return false end
@@ -365,7 +454,11 @@ local function aoFrame()
     if emLuta then
       emLuta = false
       roster = { [0] = {}, [1] = {} }
-      console:log("[rede] fim de batalha")
+      -- a automação morre com a batalha: fora dela o A iria para o overworld
+      -- (aconteceu: o script atravessou o texto do pós-derrota apertando A)
+      if autoLigado then log("[rede] fim de batalha — automático DESLIGADO") end
+      autoLigado = false; alvo = nil
+      log("[rede] fim de batalha")
     end
     return
   end
@@ -423,10 +516,13 @@ local function aoFrame()
   if aguardando then
     local acao, nome = lerResposta()
     if acao then
+     local ok, err = pcall(function()
       aguardando = false
       ultimaAcao = acao
-      -- `nome` vem do servidor já como a linha inteira do turno
-      console:log("[rede] " .. (nome or "?"))
+      -- `nome` vem do servidor já como a linha inteira do turno. O número da
+      -- ação sai junto: foi a falta dele que escondeu por uma rodada que o Lua
+      -- tratava uma resposta de troca como golpe.
+      log(string.format("[rede] seq %d acao %d: %s", seq, acao, nome or "?"))
       if acao == repetida then nRepetida = nRepetida + 1
       else repetida = acao; nRepetida = 1 end
       -- A trava e do modo AUTOMATICO: la, a mesma acao repetida significa que
@@ -444,6 +540,8 @@ local function aoFrame()
           assinaturaAnt = ""
         end
       end
+     end)
+     if not ok then log("[rede] ERRO ao tratar a resposta: " .. tostring(err)) end
     end
   end
 end

@@ -151,7 +151,36 @@ function montarResposta(txt) {
   const spAtivoMeu = +ativos[1], spAtivoIa = +ativos[2];
 
   /* times conhecidos: dos retratos intocados, nunca do buffer de trabalho */
-  const meu = completar(vistosMeu, BASE_MEU, (c) => clonar(c)).filter(Boolean);
+  let meu = completar(vistosMeu, BASE_MEU, (c) => clonar(c)).filter(Boolean);
+  /* A ORDEM REAL DA PARTY, quando o Lua a manda ("PARTY sp.hp,sp.hp,...").
+   *
+   * Sem ela o time ficava na ordem do JSON da rede, e `acao - 4` era um slot
+   * DESSA ordem — que o Lua aplicava na tela do time do jogo, onde a ordem é
+   * outra. Com a party do jogo em mãos, o slot k passa a ser o slot k do jogo,
+   * e o HP da reserva deixa de ser suposição ("quem não entrou está cheio"):
+   * é o número que a RAM tem. */
+  const partyTxt = linhas.find((x) => x.startsWith("PARTY "));
+  if (partyTxt) {
+    const party = partyTxt.slice(6).trim().split(",").filter(Boolean)
+      .map((p) => { const [sp, hp] = p.split("."); return { sp: +sp, hp: +hp }; });
+    const sobra = meu.slice();
+    const alinhado = [];
+    for (const slot of party) {
+      const i = sobra.findIndex((m) => m.sp === slot.sp);
+      let m = i >= 0 ? sobra.splice(i, 1)[0] : null;
+      if (!m) {
+        /* espécie que o JSON não previa: entra pelo retrato base de quem for,
+           senão a rede não a enxerga */
+        const base = BASE_MEU.find((b) => b.sp === slot.sp);
+        if (base) m = clonar(base);
+      }
+      if (!m) continue;
+      /* o ativo e quem já apareceu têm HP do gBattleMons; a reserva, só daqui */
+      if (!vistosMeu.some((v) => v.sp === m.sp)) m.hp = Math.min(m.maxhp, slot.hp);
+      alinhado.push(m);
+    }
+    if (alinhado.length) meu = alinhado.slice(0, 6);
+  }
   const ia = completar(vistosIa, BASE_IA, (c) => clonar(c)).filter(Boolean);
 
   const estado = {

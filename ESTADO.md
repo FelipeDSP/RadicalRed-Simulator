@@ -92,7 +92,33 @@ state está em batalha), `rom/checar-lua.js` (bloco sem `end`, `local` depois do
 uso, chaves/parênteses), `rom/carregar-script-mgba.ps1` (automação de janela;
 os menus do mGBA do dono estão em **português**: Ferramentas > Scripting...).
 
-**Próximo passo disto:** o `rede-joga.lua` trocar "40 quadros de quietude" por
+**FEITO na mesma tarde — o script joga sozinho.** Na sandbox, contra o Rotom
+do Surge, o `rede-joga.lua` com `rede_auto(true)` executou 6 decisões seguidas
+sem intervenção: golpe, troca forçada, golpe, troca forçada, golpe — passando por
+duas caixas ▼ e duas telas de troca. Para chegar lá caíram, nesta ordem:
+
+| sintoma | causa | conserto |
+|---|---|---|
+| 60 pedidos/s e "mesma ação 6 vezes" antes da 1ª tecla | "é a minha vez" verdadeiro em todo quadro | uma pergunta por aparição do menu (`perguntei`) |
+| trava das 6 disparava na 1ª resposta após `dofile` | `repetida`/`nRepetida` eram globais | `local`, zeradas ao ligar |
+| troca ia para o slot errado | servidor falava em slots da ordem do JSON | Lua manda `PARTY sp.hp,...` de `gPlayerParty` (**0x02024284**, passo 100, espécie +32, HP +86); servidor reordena |
+| troca ia para o slot errado (2) | a tela do time segue a **ordem de batalha**, não a da party | `gBattlePartyCurrentOrder` **0x0203B0DC**, 3 bytes, nibble alto primeiro (`01 23 45` → `10 23 45` quando o slot 1 entra) |
+| resposta velha lida após recarregar | seq recomeçava e a `resposta.txt` antiga coincidia | `os.remove` antes do pedido; seq único por carga |
+| respostas "Sludge" de outra rede | **segundo servidor** da véspera vivo na mesma pasta | matar; `Get-CimInstance Win32_Process` lista |
+| parado em "X desmaiou! ▼" | ponteiro da caixa ▼ = o da animação (`0x0802E3B5`) | 2º sinal: impressor de texto **0x03000C81** em 1/2/3 (WAIT/CLEAR/SCROLL_START) — o 1 só não bastou |
+| A no overworld depois da derrota | regra do ▼ fora da batalha | só com `gBattleTypeFlags ≠ 0`; automático desliga no fim |
+
+Risco documentado: um A numa caixa SIM/NÃO (aprender golpe ao subir de nível)
+escolheria SIM. No cap de nível não há subida, então na luta de chefe não
+ocorre; fora do cap, não ligar o automático.
+
+**Próximo passo disto:** rodar o automático na luta de verdade com a rede e o
+time CERTOS (hoje a sandbox usou a rede do Surge com um time que não é o dela,
+e perdeu — o que estava em teste era o dedo, não a decisão). Quando a corrida
+legal da Erika entregar um build, gerar o save, subir o servidor com aquela
+rede e aquele time, e deixar o script jogar.
+
+~~**Próximo passo disto:** o `rede-joga.lua` trocar "40 quadros de quietude" por
 `0x03004FE0 == 0x0802E439`, navegar lendo o cursor em vez de empurrá-lo contra
 o canto, e escolher o Pokémon na troca pelo `slotId`. Testar na sandbox contra o
 Surge (state `rr.ss3`) antes de qualquer luta real.
