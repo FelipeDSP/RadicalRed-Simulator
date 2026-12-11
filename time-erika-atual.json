@@ -1,0 +1,188 @@
+[
+ {
+  "sp": 121,
+  "lv": 44,
+  "nat": 10,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   94,
+   56,
+   60,
+   728
+  ],
+  "item": null,
+  "hab": "Natural Cure",
+  "_nome": "Starmie",
+  "_origem": "party"
+ },
+ {
+  "sp": 1207,
+  "lv": 44,
+  "nat": 3,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   8,
+   280,
+   9,
+   29
+  ],
+  "item": "Sitrus Berry",
+  "hab": "Unseen Fist",
+  "_nome": "Urshifu-Rapid-Strike",
+  "_origem": "party"
+ },
+ {
+  "sp": 130,
+  "lv": 44,
+  "nat": 3,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   432,
+   826,
+   242,
+   37
+  ],
+  "item": null,
+  "hab": "Intimidate",
+  "_nome": "Gyarados",
+  "_origem": "party"
+ },
+ {
+  "sp": 285,
+  "lv": 44,
+  "nat": 20,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   91,
+   330,
+   8,
+   385
+  ],
+  "item": null,
+  "hab": "Damp",
+  "_nome": "Swampert",
+  "_origem": "party"
+ },
+ {
+  "sp": 947,
+  "lv": 44,
+  "nat": 21,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   464,
+   94,
+   196,
+   612
+  ],
+  "item": null,
+  "hab": "Liquid Voice",
+  "_nome": "Primarina",
+  "_origem": "party"
+ },
+ {
+  "sp": 448,
+  "lv": 44,
+  "nat": 15,
+  "iv": [
+   31,
+   31,
+   31,
+   31,
+   31,
+   31
+  ],
+  "ev": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "mv": [
+   449,
+   460,
+   764,
+   404
+  ],
+  "item": "Sitrus Berry",
+  "hab": "Torrent",
+  "_nome": "Empoleon",
+  "_origem": "caixa"
+ }
+]

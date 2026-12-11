@@ -64,6 +64,79 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
+### 11/12, 17h50 — ONDE PARAMOS (leia isto primeiro)
+
+**Objetivo do projeto, nas palavras do dono:** uma rede que passe da Erika **no
+jogo real** (Radical Red Hardcore, monotype Water, cap 44). Taxa do simulador
+não é resposta; o número que conta é o das lutas no mGBA.
+
+**O que está provado hoje:**
+- O simulador tinha três mentiras grandes, todas medidas na própria ROM e
+  corrigidas (ver seções abaixo): a Erika **não trocava** (agora: troca 32/32
+  prevista, quem entra 19/21, nota de troca 144/144 igual à ROM), o
+  **congelamento era frostbite** (dano especial pela metade, age normal), e o
+  **Hidden Power da Toxtricity é Grass**. Mais Regenerator, Knock Off +3 nas
+  notas, editor de save com o bit de habilidade certo.
+- Escolha de golpe dela: 63,6% das notas exatas; o resto é pós-processamento do
+  RR fora do CFRU (Boomburst/Hidden Power da Toxtricity −9/−10; Teleport).
+- **Planejador por busca Monte Carlo não bate a rede** (7/20 contra 6/20; v2
+  ficou pior). Fica como verificador (`RR_PLANEJAR=K`), não como jogador.
+- **População** reiniciada no simulador corrigido (`corridas/pop-erika-1797019309`,
+  retomada de 73M passos): avaliação limpa saiu de 22% para **41,7%** em ~2 h.
+  Ainda rodando quando o dono saiu (`py/populacao.py ... --retomar`, painel 8732).
+
+**Teste real desta tarde (o número que importa): 0/35.** Rede 4 (36,7% no sim,
+`rede-erika-atual.json` + `time-erika-atual.json`, save `mgba/...erika2.sav`),
+laço `rede_laco(2)` a 10×, 35 lutas, TODAS derrota em 21–22 turnos com 3 dela
+caídas (ontem o teto era 2). As 35 são a MESMA luta: o save state fixa o RNG e
+a rede está ~100% confiante em cada jogada, então o sorteio não varia — 35
+lutas = 1 observação. Para variar de verdade, a ponte teria de injetar ruído
+(RR_AMOSTRAR só sorteia pela distribuição, que é quase determinística).
+
+**Autópsia dessa luta (`node js/replay-real.js 2248017 2248037 time-erika-atual.json`)**:
+13 transições reais, o simulador reproduz 10. As 3 divergências:
+1. **T4, Ogerpon 69% vs Empoleon@Sitrus:** real Knock Off tirou **78** (motor 36)
+   — o motor não tem o ×1,5 do Knock Off contra alvo com item nem a remoção do
+   item. Depois o Flash Cannon matou o Ogerpon (no sim ele pivota com U-turn em
+   ~50% das sementes, empate 103/103 com Knock Off — regra do CFRU, não é erro).
+2. **T12, Kartana 93% vs Gyarados 151:** real Kartana tirou **142** com Grassy
+   Glide antes do Temper Flare matá-la (motor ~111 sem o +1). É **Beast Boost**:
+   +1 Atk ao nocautear (matou o Empoleon no turno anterior). O motor tem Moxie
+   (`batalha.js:466`) e NÃO tem Beast Boost → correção óbvia: tratar Beast Boost
+   como Moxie no stat mais alto (Kartana: Atk).
+3. **T17, Hawlucha 100% vs Primarina:** ela trocou para Toxtricity; o sim também
+   (8/8) — só o Boomburst real (80) é anterior. Sem divergência de regra.
+   ARMADILHA: o `conferir-dano-log.js` atribuiu os 142 ao "Acrobatics da
+   Hawlucha" (3,84×) porque pareou com a PRIMEIRA linha de golpe dela depois da
+   decisão, que era a Hawlucha entrando. O golpe foi o Grassy Glide da Kartana.
+   Acrobatics sem item (×2) ESTÁ confirmado na ROM (73 contra 37) e também falta
+   no motor — mas não foi ele quem matou o Gyarados.
+
+**Próxima sessão, em ordem:**
+1. `js/correcoes.js`: **Beast Boost** (como Moxie, no stat mais alto), **Knock Off**
+   ×1,5 com item + remove o item, **Acrobatics** ×2 sem item. Testes em
+   `correcoes.test.js`, flags em `env.js`/`equiv.test.js`. Rodar `node
+   js/replay-real.js 2248017 2248037 time-erika-atual.json` de novo: a meta é
+   13/13 transições reproduzidas.
+2. A população (41,7%) foi treinada sem essas três; depois de corrigir, retomar
+   dela (`--retomar corridas/<a mais nova>`) e esperar a avaliação limpa.
+3. Exportar o melhor indivíduo (`py/exportar-individuo.py <corrida> melhor
+   rede-erika-atual.json time-erika-atual.json`), gerar o save (`node
+   js/escrever-save.js time-erika-atual.json "../mgba/...erika2.sav"
+   "../mgba/...sav" --time`), servidor `RR_AMOSTRAR=1 node js/servidor-mgba.js
+   Erika rede-erika-atual.json time-erika-atual.json`, e no mGBA
+   `dofile(...rede-joga.lua)` + `rede_laco(2)`. Lembrar: o save state fixa o
+   RNG — 10 lutas iguais valem 1; para medir taxa de verdade, variar o estado
+   (save state em turnos diferentes) ou injetar ruído na ponte.
+4. Se mesmo com o simulador batendo 13/13 a rede não passar: o gargalo é o
+   TIME (o que está na caixa + TMs), não a rede. Aí a pergunta vira qual
+   Pokémon pegar antes da Erika — decisão do dono.
+
+**Lua (`rom/rede-joga.lua`) consertado hoje:** o CFRU reordena a própria
+`gPlayerParty` a cada troca (o ativo vai para o slot 0), e a tela do time segue
+essa ordem FÍSICA — a convenção dos nibbles mandava o cursor ao Pokémon caído.
+Agora posição = slot físico, com os nibbles como segunda tentativa.
+
 ### 11/12, noite (3): a TROCA da Erika medida na ROM — e três mentiras do simulador
 
 O dono apontou: "ela não aprendeu a jogar o jogo, aprendeu a vencer a simulação".
@@ -997,3 +1070,6 @@ rom/troca_foto.py           CalcMostSuitableMonToSwitchInto da ROM sobre fotos �
 rom/sondar-troca.py         bissecção dos limiares de troca da ROM (ofensiva da reserva = 0)
 rom/dano_estado.py          CalcFinalAIMoveDamage da ROM num estado do diário, com cada entrada desligada
 rom/hidden-power.json       tipo medido do Hidden Power por espécie de chefe
+js/replay-real.js           a luta REAL turno a turno contra o simulador (retomar + mesma ação): onde divergem
+js/planejar.js              planejador Monte Carlo (Planejador.decidir; RR_PLANEJAR=K na ponte) — medido: não bate a rede
+py/exportar-individuo.py    exporta o indivíduo ATUAL da população (rede + time), não o melhor histórico

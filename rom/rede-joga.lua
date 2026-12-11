@@ -353,21 +353,32 @@ end
 -- Urshifu (slot 1) entrar. Medido em duas fotos de RAM da sandbox. O servidor
 -- fala em slot da party (vem da linha PARTY); aqui vira posição do menu.
 local ORDEM_BATALHA = 0x0203B0DC
-local function posicaoNoMenu(slotParty)
+-- Convencao pelos nibbles de gBattlePartyCurrentOrder (a antiga). Na luta real
+-- de 11/12 ela ERROU: o jogo (CFRU) reordena a propria gPlayerParty a cada
+-- troca (a linha PARTY mostrou Urshifu no slot 0 e Empoleon no 1 depois de
+-- Empoleon -> Urshifu), e a tela do time segue essa ordem fisica. Aplicar os
+-- nibbles por cima e aplicar a troca duas vezes: mandou o cursor ao slot 0 (o
+-- Urshifu caido) em vez do 1. Fica como SEGUNDA tentativa, se a fisica falhar.
+local function posicaoNoMenuNibbles(slotParty)
   for pos = 0, 5 do
     local b = emu:read8(ORDEM_BATALHA + (pos // 2))
     local idx = (pos % 2 == 0) and (b >> 4) or (b & 0xF)
     if idx == slotParty then return pos end
   end
-  return slotParty            -- vetor ilegível: cai na suposição antiga
+  return slotParty
+end
+-- posicao no menu do time = slot FISICO em gPlayerParty (o servidor ja fala em
+-- slots dessa ordem, pela linha PARTY)
+local function posicaoNoMenu(slotParty)
+  return slotParty
 end
 
 local function planejar(acao)
   if acao <= 3 then alvo = { tipo = "golpe", i = acao }
   elseif acao <= 9 then
     local pos = posicaoNoMenu(acao - 4)
-    if verboso then console:log(string.format("[rede] troca: slot %d da party = posição %d no menu", acao - 4, pos)) end
-    alvo = { tipo = "troca", slot = pos }
+    if verboso then console:log(string.format("[rede] troca: slot %d da party = posição %d no menu (nibbles diriam %d)", acao - 4, pos, posicaoNoMenuNibbles(acao - 4))) end
+    alvo = { tipo = "troca", slot = pos, slotParty = acao - 4, tentativa = 1 }
   else
     console:log("[rede] a rede quer usar POÇÃO — use você, eu não mexo na mochila")
     return false
@@ -435,6 +446,16 @@ local function tocarFila()
   quadrosAlvo = quadrosAlvo + 1
   local f = emu:read32(CTRL)
   if quadrosAlvo > LIMITE then
+    if alvo.tipo == "troca" and alvo.tentativa == 1 and f == F_TIME then
+      -- a posicao fisica nao deu (provavelmente escolhi um caido e o jogo mostrou
+      -- "sem energia"): fecho a mensagem com B e tento a convencao dos nibbles
+      local alt = posicaoNoMenuNibbles(alvo.slotParty)
+      console:log(string.format("[rede] posição %d não deu para o slot %d; tento a convenção dos nibbles: posição %d",
+        alvo.slot, alvo.slotParty, alt))
+      alvo.slot = alt; alvo.tentativa = 2; quadrosAlvo = 0; subFase = 0
+      apertar(K.B)
+      return true
+    end
     console:log(string.format("[rede] não cheguei ao objetivo em %d quadros; parei em %s. Automático DESLIGADO.",
       LIMITE, telaNome(f)))
     autoLigado = false; alvo = nil

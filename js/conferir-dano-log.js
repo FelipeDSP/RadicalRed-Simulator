@@ -35,25 +35,32 @@ for (const l of fs.readFileSync(DIARIO, "utf8").split("\n")) {
   try { const e = JSON.parse(l); if (e.estado) porSeq.set(e.seq, e.estado); } catch (_) { /* */ }
 }
 
-/* log: pares (golpe da Erika, hp antes, hp depois) */
+/* Eventos: entre duas DECISÕES consecutivas (seq_n, seq_n+1) com o mesmo
+   Pokémon meu em campo, o dano real = HP exato no diário em seq_n − HP exato em
+   seq_n+1 (+ a cura do terreno), e o golpe dela é a PRIMEIRA linha "golpe X por
+   chefe" entre as duas. Por que assim: o gCurrentMove dela muda duas vezes por
+   golpe (na escolha, antes da minha decisão, e na execução), e a linha "golpe
+   por eu" sai com o meu HP intacto — parear pelas linhas de golpe dava razões de
+   0,04–0,2 que eram do pareamento, não do motor. */
 const linhas = fs.readFileSync(LOG, "utf8").split("\n");
 const eventos = [];
-let seqAtual = null, pendente = null;
+let seqAtual = null, golpeDepois = null, chefeDepois = null;
 for (const l of linhas) {
-  const ms = l.match(/seq (\d+) acao/);
-  if (ms) { seqAtual = +ms[1]; }
-  const mg = l.match(/golpe (\d+) por chefe \(meu (\d+) hp(\d+) · chefe (\d+) hp(\d+)\)/);
-  if (mg) { pendente = { seq: seqAtual, golpe: +mg[1], meuSp: +mg[2], hpAntes: +mg[3], chefeSp: +mg[4] }; continue; }
-  if (pendente) {
-    const mh = l.match(new RegExp(`meu ${pendente.meuSp} hp(\\d+)`));
-    if (mh) { eventos.push({ ...pendente, hpDepois: +mh[1] }); pendente = null; }
-    else if (/seq \d+ acao/.test(l)) {
-      /* a decisão seguinte traz o % do meu ativo: "T12 Urshifu 80%(4/6)" */
-      const mp = l.match(/T\d+ \S+ (\d+)%\(/);
-      if (mp) eventos.push({ ...pendente, pctDepois: +mp[1] });
-      pendente = null;
+  const ms = l.match(/seq (\d+) acao \d+: T(\d+) /);
+  if (ms) {
+    const seq = +ms[1], T = +ms[2];
+    if (seqAtual != null && golpeDepois != null && porSeq.has(seqAtual) && porSeq.has(seq)) {
+      const a = porSeq.get(seqAtual), b = porSeq.get(seq);
+      const ma = a.meu[a.ativoMeu], mb = b.meu[b.ativoMeu];
+      if (ma && mb && ma.sp === mb.sp && T > (a.turno || 0)) {
+        eventos.push({ seq: seqAtual, golpe: golpeDepois, meuSp: ma.sp, hpAntes: ma.hp, hpDepois: mb.hp, chefeSp: chefeDepois, antigo: true });
+      }
     }
+    seqAtual = seq; golpeDepois = null; chefeDepois = null;
+    continue;
   }
+  const mg = l.match(/golpe (\d+) por chefe \(meu (\d+) hp(\d+) · chefe (\d+) hp(\d+)\)/);
+  if (mg && seqAtual != null && golpeDepois == null) { golpeDepois = +mg[1]; chefeDepois = +mg[4]; }
 }
 
 function sincronizar(alvo, lista) {
