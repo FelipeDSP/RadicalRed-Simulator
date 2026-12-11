@@ -132,6 +132,12 @@ local frame = 0
 local emLuta = false
 local parado = 0
 local assinaturaAnt = ""
+local perguntei = false     -- já perguntei para ESTA aparição do menu
+-- Declaradas aqui de propósito. Sem `local` eram GLOBAIS e sobreviviam ao
+-- `dofile`: uma rodada que repetiu a mesma ação centenas de vezes deixou o
+-- contador alto, e na recarga seguinte a PRIMEIRA resposta já disparou a trava
+-- das "6 vezes" — antes de qualquer tecla sair.
+local repetida, nRepetida = nil, 0
 
 local function assinatura()
   local t = {}
@@ -189,101 +195,149 @@ end
 -- ---------------- laço ----------------
 -- ---------------- apertar os botões ----------------
 --
--- COMO O CURSOR É LEVADO A UMA POSIÇÃO CONHECIDA, sem saber o endereço dele.
+-- COM OLHOS. A versão anterior navegava às cegas (empurrava o cursor contra o
+-- canto, esperava um número fixo de quadros para a tela montar) e falhou duas
+-- vezes em batalha real. Os endereços abaixo foram achados por diff de RAM
+-- entre telas, numa instância-sandbox do mGBA, com screenshot conferindo cada
+-- marca (rom/mapear-auto.lua + rom/analisar-mapa.py; ver ESTADO.md):
 --
--- Nos menus de batalha da gen 3 o cursor NÃO dá a volta: ESQUERDA/DIREITA
--- andam 1 com limite, CIMA/BAIXO andam 2 com limite. Então apertar ESQUERDA e
--- CIMA algumas vezes encosta o cursor no canto superior esquerdo, que é a
--- posição 0, seja qual for o estado anterior. Daí navego o número exato de
--- casas. Isso evita localizar gActionSelectionCursor e gMoveSelectionCursor, e
--- é a diferença entre "funciona" e "funciona às vezes".
+--   0x03004FE0  gBattlerControllerFuncs[0]: a função que está tratando o SEU lado
+--               0x0802E439 menu de ação · 0x0802EA11 grade de golpes
+--               0x08030685 tela do time  · 0x0802E3B5 animação / não é sua vez
+--   0x02023FF8  cursor do menu de ação   (0 LUTA, 1 BOLSA, 2 PKMN, 3 FUGIR)
+--   0x02023FFC  cursor da grade de golpes (0..3, ordem dos golpes)
+--   0x0203B0A9  gPartyMenu.slotId (0..5; 7 = botão Voltar). Grade 2×3 em ordem
+--               de linha: esquerda 0,2,4 · direita 1,3,5
 --
--- O menu de ação é 2x2:  LUTAR(0)  MOCHILA(1)
---                        POKEMON(2) FUGIR(3)
--- A grade de golpes é 2x2 na mesma ordem dos 4 golpes.
+-- A cada quadro a máquina lê ONDE ESTÁ e dá UM passo na direção do objetivo.
+-- Não há espera fixa: a tela seguinte é reconhecida quando o ponteiro muda. Se
+-- em 600 quadros o objetivo não for alcançado, desliga o automático e diz em
+-- que tela parou — erro de navegação nunca mais se disfarça de erro de decisão.
+
+local CTRL     = 0x03004FE0
+local F_ACAO   = 0x0802E439
+local F_GOLPE  = 0x0802EA11
+local F_TIME   = 0x08030685
+local CUR_ACAO  = 0x02023FF8
+local CUR_GOLPE = 0x02023FFC
+local CUR_TIME  = 0x0203B0A9
 
 local K = C.GBA_KEY
-local fila = {}            -- lista de passos: {t=tecla} ou {w=quadros de espera}
-local passoAtual = nil
-local faseTecla = 0
--- DESLIGADO por padrão.
---
--- A automação de botões navega menu às cegas: não sei ler onde o cursor está,
--- então ela infere pela borda dos menus e pela espera entre telas. Falhou duas
--- vezes em batalha real, e insistir custava mais do que valia — a parte útil
--- deste projeto é a DECISÃO, não o dedo. `rede_auto(true)` liga de volta.
-local autoLigado = false
--- LIGADO enquanto a navegação de menu não estiver provada: sem ver a sequência
--- de teclas, um erro de cursor é indistinguível de um erro de decisão.
-local verboso = true
-
 local NOMES = {}
 for nome, v in pairs(K) do NOMES[v] = nome end
 
-local function tecla(t) fila[#fila + 1] = { t = t } end
-local function esperar(n) fila[#fila + 1] = { w = n } end
+-- DESLIGADO por padrão: `rede_auto(true)` liga. Primeiro prove na sandbox.
+local autoLigado = false
+local verboso = true
 
--- Quanto esperar DEPOIS de confirmar, para a tela seguinte montar.
---
--- Era isto que quebrava tudo: o script apertava A em LUTAR e já mandava as
--- setas do golpe no quadro seguinte. O menu de golpes leva dezenas de quadros
--- para aparecer, então as setas caíam no vazio, o cursor não andava e ele
--- confirmava o que estivesse marcado. Para o jogo, não houve erro nenhum — as
--- teclas simplesmente não existiram.
-local ESPERA_MENU = 45
-local ESPERA_TECLA = 10
+-- objetivo corrente da máquina
+local alvo = nil          -- { tipo = "golpe", i = 0..3 } ou { tipo = "troca", slot = 0..5 }
+local tecla = nil         -- tecla sendo apertada agora
+local faseTecla = 0
+local quadrosAlvo = 0
+local LIMITE = 600
+local subFase = 0         -- para a troca: 0 = escolhendo o slot, 1 = confirmou o slot, falta TROCAR
+local ultimoCtrl = 0
 
--- leva o cursor ao canto (posição 0) e depois anda até `i` numa grade 2x2
-local function irPara(i)
-  for _, t in ipairs({ K.LEFT, K.UP, K.LEFT, K.UP }) do tecla(t); esperar(ESPERA_TECLA) end
-  if i % 2 == 1 then tecla(K.RIGHT); esperar(ESPERA_TECLA) end
-  if i >= 2 then tecla(K.DOWN); esperar(ESPERA_TECLA) end
+local function telaNome(f)
+  if f == F_ACAO then return "menu de ação" elseif f == F_GOLPE then return "grade de golpes"
+  elseif f == F_TIME then return "tela do time" elseif f == 0x0802E3B5 then return "animação"
+  else return string.format("0x%08X", f) end
+end
+
+local function apertar(t)
+  tecla = t; faseTecla = 0
+  if verboso then console:log("[rede] tecla " .. (NOMES[t] or tostring(t))) end
+end
+
+-- um passo numa grade 2 colunas × N linhas: devolve a tecla que aproxima `cur` de `dest`
+local function passoGrade(cur, dest)
+  local lc, cc = cur // 2, cur % 2
+  local ld, cd = dest // 2, dest % 2
+  if lc < ld then return K.DOWN elseif lc > ld then return K.UP end
+  if cc < cd then return K.RIGHT elseif cc > cd then return K.LEFT end
+  return nil
 end
 
 local function planejar(acao)
-  fila = {}
-  -- B duas vezes antes de tudo: se a jogada anterior deixou o jogo dentro de um
-  -- submenu ou de uma tela de resumo, nada do que vem depois faz sentido.
-  tecla(K.B); esperar(ESPERA_TECLA); tecla(K.B); esperar(ESPERA_MENU)
-  if acao <= 3 then
-    irPara(0); tecla(K.A); esperar(ESPERA_MENU)   -- menu de ação -> LUTAR
-    irPara(acao); tecla(K.A); esperar(ESPERA_MENU) -- grade de golpes -> o golpe
-  elseif acao <= 9 then
-    irPara(2); tecla(K.A); esperar(ESPERA_MENU)   -- menu de ação -> POKEMON
-    -- A lista do time DÁ A VOLTA, ao contrário dos menus em grade, então não dá
-    -- para normalizar apertando CIMA. Ela abre no primeiro slot; basta descer.
-    for _ = 1, acao - 4 do tecla(K.DOWN); esperar(ESPERA_TECLA) end
-    tecla(K.A); esperar(ESPERA_MENU)              -- abre o submenu do Pokémon
-    tecla(K.A); esperar(ESPERA_MENU)              -- "TROCAR" é a primeira opção
+  if acao <= 3 then alvo = { tipo = "golpe", i = acao }
+  elseif acao <= 9 then alvo = { tipo = "troca", slot = acao - 4 }
   else
     console:log("[rede] a rede quer usar POÇÃO — use você, eu não mexo na mochila")
     return false
   end
+  quadrosAlvo = 0; subFase = 0; tecla = nil
   return true
 end
 
--- Ciclo por passo: tecla = 4 quadros apertada e 6 solta (o jogo precisa da
--- BORDA de subida; segurar não conta como dois apertos). Espera = só queima
--- quadros, sem tocar no controle.
+-- Roda a cada quadro. Devolve true enquanto há objetivo em curso.
 local function tocarFila()
-  if passoAtual == nil then
-    if #fila == 0 then return false end
-    passoAtual = table.remove(fila, 1)
-    faseTecla = 0
-    if passoAtual.t and verboso then
-      console:log("[rede] tecla " .. (NOMES[passoAtual.t] or passoAtual.t))
-    end
-  end
-  if passoAtual.w then
+  if alvo == nil then return false end
+  -- tecla em curso: 4 quadros apertada, 6 solta (o jogo precisa da borda)
+  if tecla ~= nil then
+    if faseTecla == 0 then emu:setKeys(1 << tecla)
+    elseif faseTecla == 4 then emu:setKeys(0)
+    elseif faseTecla >= 10 then tecla = nil end
     faseTecla = faseTecla + 1
-    if faseTecla >= passoAtual.w then passoAtual = nil end
     return true
   end
-  if faseTecla == 0 then emu:setKeys(1 << passoAtual.t)
-  elseif faseTecla == 4 then emu:setKeys(0)
-  elseif faseTecla >= 10 then passoAtual = nil; return true end
-  faseTecla = faseTecla + 1
-  return true
+  quadrosAlvo = quadrosAlvo + 1
+  local f = emu:read32(CTRL)
+  if quadrosAlvo > LIMITE then
+    console:log(string.format("[rede] não cheguei ao objetivo em %d quadros; parei em %s. Automático DESLIGADO.",
+      LIMITE, telaNome(f)))
+    autoLigado = false; alvo = nil
+    return false
+  end
+
+  if alvo.tipo == "golpe" then
+    if f == F_ACAO then
+      local c = emu:read8(CUR_ACAO)
+      if c ~= 0 then apertar(passoGrade(c, 0)) else apertar(K.A) end
+    elseif f == F_GOLPE then
+      local c = emu:read8(CUR_GOLPE)
+      if c ~= alvo.i then apertar(passoGrade(c, alvo.i))
+      else apertar(K.A); subFase = 1 end
+    elseif f == F_TIME then
+      apertar(K.B)                     -- não era para estar aqui: volta
+    else
+      -- animação: se já confirmei o golpe, o objetivo acabou
+      if subFase == 1 then alvo = nil; return false end
+    end
+    return true
+  end
+
+  if alvo.tipo == "troca" then
+    if f == F_ACAO then
+      local c = emu:read8(CUR_ACAO)
+      if c ~= 2 then apertar(passoGrade(c, 2)) else apertar(K.A) end
+    elseif f == F_GOLPE then
+      apertar(K.B)
+    elseif f == F_TIME then
+      local c = emu:read8(CUR_TIME)
+      if subFase == 0 then
+        if c == 7 then apertar(K.UP)                       -- saiu do Voltar
+        elseif c ~= alvo.slot then apertar(passoGrade(c, alvo.slot))
+        else apertar(K.A); subFase = 1 end                 -- abre o submenu do Pokémon
+      else
+        -- submenu aberto: TROCAR é a primeira opção. Se o slotId mudou, o A
+        -- anterior não foi no slot certo — volta à fase 0.
+        if c ~= alvo.slot then subFase = 0
+        else apertar(K.A); subFase = 2 end
+      end
+    else
+      if subFase >= 1 then alvo = nil; return false end
+    end
+    return true
+  end
+  alvo = nil
+  return false
+end
+
+-- "o jogo está esperando por mim" — lido, não inferido
+local function minhaVez()
+  local f = emu:read32(CTRL)
+  return f == F_ACAO or (f == F_TIME and hp(0) == 0)
 end
 
 function rede_verboso(v)
@@ -293,10 +347,12 @@ end
 
 function rede_auto(lig)
   autoLigado = (lig ~= false)
-  console:log("[rede] automático " .. (autoLigado and "LIGADO — não toque no controle"
-                                                   or "desligado"))
+  -- ligar reabre a pergunta do menu atual: se a decisão já tinha saído em modo
+  -- conselho, ninguém a executou, e sem isto o jogo ficaria parado no menu
+  perguntei = false
+  repetida, nRepetida = nil, 0
+  console:log("[rede] automático " .. (autoLigado and "LIGADO — não toque no controle" or "desligado"))
 end
-
 
 local function aoFrame()
   frame = frame + 1
@@ -338,7 +394,18 @@ local function aoFrame()
   local a = assinatura()
   if a == assinaturaAnt then parado = parado + 1 else parado = 0; assinaturaAnt = a; aguardando = false end
 
-  if parado == 40 and not aguardando then
+  -- Antes: "nada muda há 40 quadros". Agora: o ponteiro do controlador diz que
+  -- o menu de ação está aberto (ou a tela do time, se o seu caiu).
+  --
+  -- UMA pergunta por aparição do menu. Na primeira versão com olhos a condição
+  -- era só "é a minha vez", verdadeira em TODO quadro com o menu aberto: 60
+  -- pedidos por segundo, e a trava de "mesma ação 6 vezes" desligava o
+  -- automático antes de a primeira tecla sair. A quietude antiga limitava isso
+  -- sem querer; aqui o limite é explícito.
+  local vez = minhaVez()
+  if not vez then perguntei = false end
+  if vez and parado >= 40 and not aguardando and not perguntei then
+    perguntei = true
     -- O turno só avança quando a situação MUDOU.
     --
     -- Antes ele subia a cada pergunta, e em modo conselho a mesma situação é
@@ -373,12 +440,8 @@ local function aoFrame()
       end
       if autoLigado then
         if planejar(acao) then
-          -- zera a quietude: a tela vai mudar, e pedir de novo antes disso
-          -- devolveria a mesma decisão sobre um estado que já não existe
           parado = 0
           assinaturaAnt = ""
-          faseTecla = 0
-          passoAtual = nil
         end
       end
     end
