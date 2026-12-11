@@ -592,6 +592,17 @@ function trocaCfru(B) {
     return v;
   };
 
+  /* Knock Off no Positives do CFRU: +3 se o alvo segura item e o golpe nao e o
+     unico que mata (EFFECT_KNOCK_OFF, ai_positives.c). Faltava, e o Ogerpon a
+     17% contra o Empoleon @Sitrus usava Knock Off no jogo onde o port pivotava
+     com U-turn (3 turnos reais). */
+  const posOrig2 = ia._positives.bind(ia);
+  ia._positives = (atk, def, golpe, nota, estado) => {
+    const v = posOrig2(atk, def, golpe, nota, estado);
+    if (golpe && golpe.n === "Knock Off" && atk._lado === "ia" && def && def.item && !mataSem(atk, def, golpe)) return v + 3;
+    return v;
+  };
+
   /* quem acabou de entrar não troca (switchingCooldown) */
   const trocarOrig = B.trocarPor.bind(B);
   B._nDecisao = 0;

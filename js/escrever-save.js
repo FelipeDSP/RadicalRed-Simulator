@@ -34,7 +34,7 @@
 const fs = require("fs");
 const path = require("path");
 const { carregar, SAVE_PADRAO } = require("./dados.js");
-const { lerSave } = require("./save.js");
+const { lerSave, habReal } = require("./save.js");
 
 const SIG = 0x08012025;
 const SETOR = 0x1000;
@@ -270,6 +270,15 @@ function aplicarTime(buf, plano, core, B) {
 
     let ivRaw = 0;
     for (let k = 0; k < 6; k++) ivRaw = (ivRaw | ((iv[k] & 31) << (5 * k))) >>> 0;
+    /* HABILIDADE: o jogo escolhe pelo bit 31 da palavra de IVs (altAbility),
+       não pelo PID — ver save.js/habReal. Zerar o bit aqui dava ability1 a todo
+       mundo: a Primarina do save de teste saiu com Torrent (RAM) onde o
+       simulador assumia Liquid Voice (a oculta, bit 31 = 1). */
+    let altBit = 0;
+    if (cfg.hab) {
+      if (habReal(cfg.sp, 1, core) === cfg.hab && habReal(cfg.sp, 0, core) !== cfg.hab) altBit = 1;
+    }
+    ivRaw = (ivRaw | (altBit << 31)) >>> 0;
     dv.setUint32(o + OFF_IV, ivRaw, true);
     for (let k = 0; k < 6; k++) buf[o + OFF_EV + k] = Math.min(255, ev[k] | 0);
 
@@ -295,7 +304,8 @@ function aplicarTime(buf, plano, core, B) {
       deNv: lvAntes,
       para: esp.k || esp.n, paraNv: cfg.lv, exp,
       golpes: (cfg.mv || []).map((x) => (core.moves[x] && core.moves[x].n) || `?${x}`),
-      hab: cfg.hab || null, slotHab,
+      hab: cfg.hab || null, slotHab, altBit,
+      habNoJogo: habReal(cfg.sp, altBit, core),
       st,
     });
   }
@@ -372,7 +382,8 @@ if (require.main === module) {
       console.log(`slot ${r.slot}: ${r.de} nv${r.deNv}  ->  ${r.para} nv${r.paraNv}`);
       console.log(`   golpes: ${r.golpes.join(", ")}`);
       console.log(`   habilidade: ${r.hab || "—"}`
-        + (r.slotHab == null ? "   (slot não forçado — confira no jogo)" : ` (slot ${r.slotHab})`));
+        + `   bit31=${r.altBit} → no jogo: ${r.habNoJogo || "?"}`
+        + (r.habNoJogo && r.hab && r.habNoJogo !== r.hab ? "   <<< NÃO BATE" : ""));
       console.log(`   exp ${r.exp.toLocaleString("pt-BR")} · HP ${r.st.hp} · `
         + `atk ${r.st.atk} def ${r.st.def} spa ${r.st.spa} spd ${r.st.spd} vel ${r.st.spe}`);
     } else {

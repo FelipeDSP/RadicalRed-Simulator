@@ -136,6 +136,16 @@ não um número solto.
 **Guardas:** `correcoes.test` 44/44 (14 novos), `equiv.test` 60/60, `rede.test`
 300/300, `conselho.test` 680/680, `ponte.test` 547/547.
 
+**Depois (mesma noite):** Knock Off ganhou o +3 do Positives (CFRU) e os turnos
+em que ela FICOU subiram para 224/246 (91%); o resto são 5 re-perguntas no mesmo
+turno e 3 pivôs. O editor de save escrevia o bit 31 da palavra de IVs sempre 0 —
+era isso a Primarina com Torrent; agora força o bit pela `habReal` e imprime "no
+jogo: X" para cada um (6/6 batem no save de teste).
+
+**Primeira avaliação limpa contra a Erika corrigida: 22–27%** (rede 11/7/6,
+60 lutas), contra 75% da mesma população antes da correção. Esse é o número
+honesto do simulador hoje; o do jogo ainda é 0/5.
+
 **Em curso:** a população da Erika foi reiniciada do checkpoint
 `corridas/pop-erika-1797013002` (72,5M passos) com o simulador corrigido — a
 rede anterior (75% no sim) foi treinada contra uma Erika que não troca e um Ice
