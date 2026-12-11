@@ -48,6 +48,7 @@ class Planejador {
    */
   constructor(dados, chefe, cfgTime, rede, k = 24) {
     this.k = k; this.rede = rede;
+    this.margem = process.env.MARGEM != null ? +process.env.MARGEM : 0.15;
     this.ramo = new Ambiente(dados, { chefeId: chefe.id, cfgTime, dificuldade: 1, pocoes: 10 });
     this.passos = 0;
   }
@@ -63,21 +64,43 @@ class Planejador {
     const ramo = this.ramo;
     const legais = []; for (let a = 0; a < N_ACOES; a++) if (mask[a]) legais.push(a);
     if (legais.length === 1) return { acao: legais[0], valores: { [legais[0]]: null } };
-    const valores = {};
-    for (const a of legais) {
-      let soma = 0;
-      for (let s = 1; s <= k; s++) {
-        ramo.retomar(estado, 7919 * s + 13 * a);
-        if (ramo.fim) { soma += valorFinal(ramo); continue; }
-        ramo.step(a); this.passos++;
-        let guarda = 0;
-        while (!ramo.fim && ++guarda < 300) { ramo.step(this.continuar(ramo)); this.passos++; }
-        soma += valorFinal(ramo);
+    /* duas rodadas: K amostras para todas as ações, depois mais 2K só para as
+       duas melhores — a decisão entre as duas finalistas é onde o ruído de
+       K=24 mais custa (0,42 contra 0,46 é empate estatístico). */
+    const soma = {}, n = {};
+    const amostrar = (a, de, ate) => {
+      for (let s = de; s <= ate; s++) {
+        /* MESMA semente para todas as ações (números aleatórios comuns): a
+           rolagem do primeiro golpe da Erika é a mesma em cada ramo, e a
+           comparação entre ações fica pareada — muito menos ruído que sortear
+           uma continuação independente por ação. */
+        ramo.retomar(estado, 7919 * s);
+        if (!ramo.fim) {
+          ramo.step(a); this.passos++;
+          let guarda = 0;
+          while (!ramo.fim && ++guarda < 300) { ramo.step(this.continuar(ramo)); this.passos++; }
+        }
+        soma[a] = (soma[a] || 0) + valorFinal(ramo); n[a] = (n[a] || 0) + 1;
       }
-      valores[a] = soma / k;
-    }
+    };
+    for (const a of legais) amostrar(a, 1, k);
+    const ordem = legais.slice().sort((x, y) => soma[y] / n[y] - soma[x] / n[x]);
+    for (const a of ordem.slice(0, 2)) amostrar(a, k + 1, 3 * k);
+    const valores = {};
+    for (const a of legais) valores[a] = soma[a] / n[a];
     let melhor = legais[0];
     for (const a of legais) if (valores[a] > valores[melhor]) melhor = a;
+    /* v3: CORREÇÃO da rede, não substituto. Medido: substituir a jogada da rede
+       pela melhor do Monte Carlo deu 2/20 contra 6/20 da rede sozinha — com
+       K=24..72 o ruído da taxa (~0,06) elege alternativas que não são melhores.
+       Então a rede decide, e o planejador só desvia quando a alternativa vence
+       por uma MARGEM acima do ruído. MARGEM=0 volta ao argmax puro. */
+    if (this.rede) {
+      const { obs } = ramo.retomar(estado, 1);
+      const daRede = this.rede.melhorAcao(obs, mask);
+      const margem = this.margem != null ? this.margem : 0.15;
+      if (valores[daRede] != null && valores[melhor] - valores[daRede] < margem) melhor = daRede;
+    }
     return { acao: melhor, valores };
   }
 }

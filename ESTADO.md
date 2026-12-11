@@ -171,7 +171,15 @@ como política de continuação; vence a de maior taxa. `RR_PLANEJAR=K` liga no
 rollouts. `py/exportar-individuo.py <corrida> melhor rede.json time.json` tira o
 indivíduo ATUAL da população com o SEU time (o `melhor-rede.pt` é o melhor
 histórico, de antes da correção). Custo: 6–20 s por luta no simulador com K=24.
-Números: em medição (`scratchpad/plano-*.txt`).
+**Números medidos (20–30 lutas, mesmas sementes):** rede antiga 0/30 → planejador
+5/30; rede atual (36,7%) 5/20 → v1 4/20; v2 (sementes pareadas + segunda rodada)
+**2/20 contra 6/20**; v3 (desvia da rede só com margem ≥ 0,15) 7/20 contra 6/20.
+Conclusão: um passo de busca Monte Carlo com K=24..72 e a rede como continuação
+**não melhora uma rede razoável** — o ruído da taxa (~0,06) elege alternativas
+que não são melhores, e o v3 só empata porque quase nunca desvia. Fica como
+VERIFICADOR de linhas (`RR_PLANEJAR=K` na ponte) e como ferramenta para builds;
+o caminho para vencer continua sendo a população. Para o planejador valer,
+precisaria de busca em profundidade com avaliação de estado, não rollouts.
 
 **Em curso:** a população da Erika foi reiniciada do checkpoint
 `corridas/pop-erika-1797013002` (72,5M passos) com o simulador corrigido — a
