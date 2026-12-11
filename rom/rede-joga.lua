@@ -267,7 +267,7 @@ local TXT_STATE = 0x03000C81
 -- deixou o jogo parado na segunda. 0 é imprimindo, 6 é pausa por tempo.
 local TXT_ESPERA = { [1] = true, [2] = true, [3] = true }
 local quietaN, quietaAss = 0, ""
-local rosterFim = nil
+local rosterFim, rosterMeuFim = nil, nil
 local ultimoGolpeVisto = 0
 -- LAÇO: a ROM como juiz. Fim de batalha -> registra -> recarrega o save state
 -- -> joga de novo. Não é treino (uma luta por minuto não ensina um PPO); é
@@ -547,16 +547,21 @@ local function aoFrame()
   if bt == 0 then
     if emLuta then
       emLuta = false
-      rosterFim = roster[1]
+      rosterFim = roster[1]; rosterMeuFim = roster[0]
       roster = { [0] = {}, [1] = {} }
       -- a automação morre com a batalha: fora dela o A iria para o overworld
       -- (aconteceu: o script atravessou o texto do pós-derrota apertando A)
       if lacoSlot then
         lacoN = lacoN + 1
-        local meusVivos = partyViva()
-        local caidos = 0
+        -- Resultado pelo ROSTER (gBattleMons visto durante a luta), não por
+        -- gPlayerParty: no instante em que gBattleTypeFlags zera a party ainda
+        -- não foi sincronizada, e quem nunca saiu de campo aparece com o HP de
+        -- antes da luta — duas derrotas saíram como "VITORIA | 1 meus vivos".
+        local caidos, meusCaidos = 0, 0
         for _, r in ipairs(rosterFim or {}) do if r.hp == 0 then caidos = caidos + 1 end end
-        local res = meusVivos > 0 and "VITORIA" or "derrota"
+        for _, r in ipairs(rosterMeuFim or {}) do if r.hp == 0 then meusCaidos = meusCaidos + 1 end end
+        local meusVivos = 6 - meusCaidos
+        local res = (caidos >= 6) and "VITORIA" or ((meusCaidos >= 6) and "derrota" or "indefinido")
         if res == "VITORIA" then lacoVit = lacoVit + 1 end
         local linha = string.format("%s | luta %d | %s | %d turnos | %d dela caíram | %d meus vivos | seq até %d",
           os.date("%H:%M:%S"), lacoN, res, turno, caidos, meusVivos, seq)
@@ -588,10 +593,19 @@ local function aoFrame()
   -- banco 1 (0x02023D6B). A autópsia da luta real contra a Erika precisou
   -- disto e não tinha: "Kartana tirou 59% da Primarina" não diz se foi Grassy
   -- Glide (o sim previa 173%) ou Cut — e a diferença é a pergunta inteira.
+  -- Quem usou: pelo MOVESET, não pelo byte do atacante (0x02023D6B), que só
+  -- vale no instante em que a IA decide — fora dele atribuía o Flash Cannon do
+  -- Empoleon ao Sceptile. Golpe que só o banco 1 tem = da chefe; só o banco 0
+  -- = meu; nos dois = ambíguo, e fica dito.
   local cm = emu:read16(CURMOVE)
-  if cm ~= 0 and cm ~= ultimoGolpeVisto and emu:read8(0x02023D6B) == 1 then
+  if cm ~= 0 and cm ~= ultimoGolpeVisto then
     ultimoGolpeVisto = cm
-    log(string.format("[rede] chefe (espécie %d) usou o golpe %d · meu hp %d", especie(1), cm, hp(0)))
+    local tem = { [0] = false, [1] = false }
+    for b = 0, 1 do
+      for i = 0, 3 do if emu:read16(MONS + b * STRIDE + 0x0C + i * 2) == cm then tem[b] = true end end
+    end
+    local quem = (tem[1] and not tem[0]) and "chefe" or ((tem[0] and not tem[1]) and "eu" or "ambíguo")
+    log(string.format("[rede] golpe %d por %s (meu %d hp%d · chefe %d hp%d)", cm, quem, especie(0), hp(0), especie(1), hp(1)))
   end
 
   -- quem ENTROU em campo agora leva cooldown 1; o decremento acontece a cada

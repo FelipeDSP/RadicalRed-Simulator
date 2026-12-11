@@ -64,6 +64,31 @@ Painel ao vivo em `http://localhost:8731` (sprites, replay das vitórias, build)
 
 ## Passo atual
 
+### 11/12, noite (2): o LAÇO de lutas reais está rodando na janela do dono
+
+`rede_laco(2)` no `rede-joga.lua`: fim de batalha → registra em
+`ponte/laco-erika.txt` (resultado pelo ROSTER, não por gPlayerParty, que ainda
+não está sincronizada quando gBattleTypeFlags zera) → recarrega o save state 2
+→ joga de novo. Servidor da ponte com `RR_AMOSTRAR=1` (sorteio pela
+distribuição, como no treino): **o save state restaura o RNG do jogo**, então
+com argmax as lutas saíam idênticas golpe a golpe — o dono notou.
+
+**Não é treino.** Uma luta por minuto não ensina um PPO; é a taxa REAL da rede
+com centenas de amostras, e matéria-prima de autópsia (o log traz cada golpe,
+atribuído pelo moveset dos dois bancos).
+
+**Divergência ABERTA achada nas duas primeiras lutas do laço:** Grassy Glide da
+Kartana na Primarina tirou **82** (59%); o motor prevê 183 sem terreno e 239
+com, e o `comparar-build` sobre foto dizia que o motor e a ROM concordam nesse
+golpe. Stats, tipos, itens e estágios dos dois lidos da RAM batem com o sim.
+Não é Rindo (a Primarina estava sem item). Próximo passo: FOTO da RAM nessa
+situação (`rom/despejar-ram.lua` na janela do dono) e `dano_foto.py` — o número
+da ROM no estado real decide.
+
+Também: a Primarina do save gerado saiu com **Torrent**, não Liquid Voice — o
+`slotHab` do editor não bateu para essa espécie. Conferir `esp.a` vs
+`CRESC.habs` no `escrever-save.js`.
+
 ### 11/12, noite: A PRIMEIRA LUTA REAL — o script jogou a Erika sozinho e perdeu por pouco
 
 Save gerado com o build de 75% (ver abaixo), `rede_auto(true)` na frente da

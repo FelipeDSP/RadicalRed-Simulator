@@ -136,8 +136,16 @@ class Conselheiro {
 
     const obs = env._montarObs();
     const mask = env._mascara();
-    const acao = this.rede.melhorAcao(obs, mask);
     const p = this.rede.probabilidades(obs, mask);
+    /* RR_AMOSTRAR=1: sorteia pela distribuição, como no treino, em vez do
+       argmax. No laço de lutas reais o argmax repete a mesma linha toda vez (o
+       dono notou), e a taxa medida fica sendo a de UMA linha, não a da política.
+       Sorteando, cada luta explora o que a rede de fato faria. */
+    let acao = this.rede.melhorAcao(obs, mask);
+    if (process.env.RR_AMOSTRAR) {
+      let r = Math.random(), soma = 0;
+      for (let i = 0; i < p.length; i++) { if (!mask[i]) continue; soma += p[i]; if (r <= soma) { acao = i; break; } }
+    }
     const { valor } = this.rede.avaliar(obs, mask);
 
     return {
