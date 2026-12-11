@@ -108,6 +108,17 @@ duas caixas ▼ e duas telas de troca. Para chegar lá caíram, nesta ordem:
 | parado em "X desmaiou! ▼" | ponteiro da caixa ▼ = o da animação (`0x0802E3B5`) | 2º sinal: impressor de texto **0x03000C81** em 1/2/3 (WAIT/CLEAR/SCROLL_START) — o 1 só não bastou |
 | A no overworld depois da derrota | regra do ▼ fora da batalha | só com `gBattleTypeFlags ≠ 0`; automático desliga no fim |
 
+**Troca voluntária também exercitada** (`rede_forcar(acao)`, comando de teste
+que injeta uma decisão sem esperar a rede): do menu de ação, DOWN → A → tela do
+time → cursor até a posição (pela ordem de batalha) → A → A. Duas seguidas, a
+segunda já com a ordem alterada pela primeira (`10 23 45`): Urshifu entrou,
+depois Swampert. Detalhe visto no log: a tela do time aceita o ponteiro antes de
+aceitar teclas, então as primeiras setas são ignoradas — inofensivo, porque a
+máquina relê o cursor a cada passo e só aperta enquanto não está no alvo.
+
+O que ainda NÃO foi visto em campo: Poção (o script avisa e não mexe na mochila,
+por decisão), caixas SIM/NÃO, aviso de "sem PP".
+
 Risco documentado: um A numa caixa SIM/NÃO (aprender golpe ao subir de nível)
 escolheria SIM. No cap de nível não há subida, então na luta de chefe não
 ocorre; fora do cap, não ligar o automático.

@@ -429,6 +429,17 @@ local function minhaVez()
   return f == F_ACAO or (f == F_TIME and hp(0) == 0)
 end
 
+-- Injeta uma decisão sem esperar a rede — para EXERCITAR um caminho de botões
+-- na sandbox (troca voluntária, por exemplo) sem depender de a rede o escolher.
+-- Executa mesmo com o automático desligado: é o único jeito de testar o dedo
+-- isolado da decisão. Nunca usar na luta de verdade.
+--   rede_forcar(0..3)  golpe   rede_forcar(4..9)  trocar para o slot da party
+function rede_forcar(acao)
+  if planejar(acao) then
+    log(string.format("[rede] FORÇADO acao %d (teste)", acao))
+  end
+end
+
 function rede_verboso(v)
   verboso = (v ~= false)
   console:log("[rede] registro de teclas " .. (verboso and "LIGADO" or "desligado"))
