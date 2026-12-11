@@ -91,6 +91,17 @@ mutações, e por espécie: booster de tipo só com STAB, Black Sludge só em
 Poison. O build atravessa o Python opaco, então checkpoints antigos (sem
 `item`) seguem válidos (`item: null`).
 
+**TMs são reutilizáveis no Radical Red** (confirmado pelo dono em 11/12): o
+mesmo TM pode aparecer em mais de um Pokémon do build — Ice Punch (TM101) em
+Urshifu e Swampert, por exemplo. Não limitar.
+
+**Primeiro resultado com a mochila (4,9M de passos):** a corrida passou do 0,85
+em minutos — a anterior ficou 23M em zero ali — e a melhor rede dá **72% na
+avaliação limpa em dificuldade cheia** com build inteiro legal, quase a party
+do dono (Starmie → Empoleon), Keldeo @Rindo, Gyarados com Temper Flare (TM57,
+confirmado no jogo que o Gyarados aprende), Ice Punch em Urshifu e Swampert.
+`comparar-build.py`: 2 desacordos de nocaute em 258 pares.
+
 **Rindo Berry** entrou no motor por `js/correcoes.js` (molde da Wacan: metade
 de um golpe de Grass super efetivo, consumida só em execução real), flag
 `berries`, 4 testes. É o item mais relevante que ele possui para a Erika.
